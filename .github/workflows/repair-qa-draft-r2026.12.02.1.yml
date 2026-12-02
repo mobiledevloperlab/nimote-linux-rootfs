@@ -1,0 +1,35 @@
+name: Repair QA draft r2026.12.02.1 metadata
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - ".github/workflows/repair-qa-draft-r2026.12.02.1.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Upload uniquely named metadata to existing draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: qa-rootfs-r2026.12.02.1
+          VERSION: r2026.12.02.1
+        run: |
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
+          mkdir upload
+          for distro in ubuntu debian alpine kali; do
+            cp "manifests/qa/$VERSION/$distro/manifest.json" "upload/manifest-$distro.json"
+          done
+          cp keys/qa-ed25519-public.b64 keys/qa-ed25519-public.sha256 \
+             inventory/assets.json docs/AUDIT-2026-12-02.md \
+             docs/COMPLIANCE.md LICENSE NOTICE upload/
+          gh release upload "$TAG" --clobber upload/*
+          count="$(gh release view "$TAG" --json assets --jq '.assets | length')"
+          test "$count" -ge 11 || { echo "Expected at least 11 metadata assets, got $count" >&2; exit 2; }

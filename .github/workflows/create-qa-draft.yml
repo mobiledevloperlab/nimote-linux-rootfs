@@ -32,17 +32,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="${GITHUB_REF_NAME#qa-rootfs-}"
+          mkdir -p upload
+          for distro in ubuntu debian alpine kali; do
+            cp "manifests/qa/$version/$distro/manifest.json" "upload/manifest-$distro.json"
+          done
+          cp keys/qa-ed25519-public.b64 keys/qa-ed25519-public.sha256 \
+             inventory/assets.json docs/AUDIT-2026-12-02.md \
+             docs/COMPLIANCE.md LICENSE NOTICE upload/
           gh release create "$GITHUB_REF_NAME" --draft \
             --title "Nimote RootFS QA $version" \
-            --notes-file "docs/QA-$version.md" \
-            "manifests/qa/$version/ubuntu/manifest.json#manifest-ubuntu.json" \
-            "manifests/qa/$version/debian/manifest.json#manifest-debian.json" \
-            "manifests/qa/$version/alpine/manifest.json#manifest-alpine.json" \
-            "manifests/qa/$version/kali/manifest.json#manifest-kali.json" \
-            "keys/qa-ed25519-public.b64" \
-            "keys/qa-ed25519-public.sha256" \
-            "inventory/assets.json" \
-            "docs/AUDIT-2026-12-02.md" \
-            "docs/COMPLIANCE.md" LICENSE NOTICE
+            --notes-file "docs/QA-$version.md" upload/*
 
           test "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = true
