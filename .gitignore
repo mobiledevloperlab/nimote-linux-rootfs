@@ -1,0 +1,19 @@
+# RootFS archives and local release staging must never be committed.
+*.tgz
+*.tar
+*.tar.gz
+*.tar.xz
+*.tar.zst
+dist/
+staging/
+published/
+
+# Private keys are forbidden regardless of name.
+*.key
+*.pem
+*private*
+!keys/README.md
+
+__pycache__/
+*.pyc
+.DS_Store

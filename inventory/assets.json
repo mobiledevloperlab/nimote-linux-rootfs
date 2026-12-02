@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "auditedAt": "2026-12-02T00:00:00+08:00",
+  "sourceCommit": "39ed0d559",
+  "assets": [
+    {
+      "distribution": "ubuntu", "distributionVersion": "24.04",
+      "observedVersionId": "24.04", "observedPrettyName": "Ubuntu 24.04.4 LTS",
+      "architecture": "arm64", "elfMachine": 183,
+      "file": "android/local_linux/assets/local_linux/ubuntu-minimal-arm64.tgz",
+      "releaseName": "ubuntu-minimal-arm64.tgz",
+      "rootfsVersion": "ubuntu-base-24.04.3-arm64-20260905",
+      "compressedSize": 52720964, "extractedSize": 181510038,
+      "sha256": "e306aa4a033205158590f47d037dc7e31b75a637aceb006bff8957909fbbc9ae",
+      "packageCount": 126
+    },
+    {
+      "distribution": "ubuntu", "distributionVersion": "24.04",
+      "observedVersionId": "24.04", "observedPrettyName": "Ubuntu 24.04.4 LTS",
+      "architecture": "amd64", "elfMachine": 62,
+      "file": "android/local_linux/assets/local_linux/ubuntu-minimal-amd64.tgz",
+      "releaseName": "ubuntu-minimal-amd64.tgz",
+      "rootfsVersion": "ubuntu-base-24.04.3-amd64-20260905",
+      "compressedSize": 54999707, "extractedSize": 160369379,
+      "sha256": "ebeeda95ae911758769fa403258b1919045c93af53940ff00e70392e2d0d2286",
+      "packageCount": 126
+    },
+    {
+      "distribution": "debian", "distributionVersion": "13",
+      "observedVersionId": "13", "observedPrettyName": "Debian GNU/Linux 13 (trixie)",
+      "architecture": "arm64", "elfMachine": 183,
+      "file": "build/rootfs-release/debian-minimal-arm64.tgz",
+      "releaseName": "debian-minimal-arm64.tgz",
+      "rootfsVersion": "debian-13-arm64-1",
+      "compressedSize": 111369577, "extractedSize": 361599805,
+      "sha256": "be40b28b8ab83db663f424ae3e7c841ee7dcb78127fb74a82719e3c222d6b90d",
+      "packageCount": 202
+    },
+    {
+      "distribution": "debian", "distributionVersion": "13",
+      "observedVersionId": "13", "observedPrettyName": "Debian GNU/Linux 13 (trixie)",
+      "architecture": "amd64", "elfMachine": 62,
+      "file": "build/rootfs-release/debian-minimal-amd64.tgz",
+      "releaseName": "debian-minimal-amd64.tgz",
+      "rootfsVersion": "debian-13-amd64-1",
+      "compressedSize": 111737637, "extractedSize": 326938329,
+      "sha256": "f3287099020bb74999f11caf14e0a0c0dd13d990077374fe56a62edc41a95236",
+      "packageCount": 202
+    },
+    {
+      "distribution": "alpine", "distributionVersion": "3.22",
+      "observedVersionId": "3.22.8", "observedPrettyName": "Alpine Linux v3.22",
+      "architecture": "arm64", "elfMachine": 183,
+      "file": "build/rootfs-release/alpine-minimal-arm64.tgz",
+      "releaseName": "alpine-minimal-arm64.tgz",
+      "rootfsVersion": "alpine-3.22-arm64-1",
+      "compressedSize": 14688324, "extractedSize": 36376929,
+      "sha256": "5c43a79a5da6297ee3e9d1acb9341dba681609e0caeda21cd25f18866f788db1",
+      "packageCount": 51
+    },
+    {
+      "distribution": "alpine", "distributionVersion": "3.22",
+      "observedVersionId": "3.22.8", "observedPrettyName": "Alpine Linux v3.22",
+      "architecture": "amd64", "elfMachine": 62,
+      "file": "build/rootfs-release/alpine-minimal-amd64.tgz",
+      "releaseName": "alpine-minimal-amd64.tgz",
+      "rootfsVersion": "alpine-3.22-amd64-1",
+      "compressedSize": 14358329, "extractedSize": 32487074,
+      "sha256": "56eac9cb32e015141daea40e7a4c9b79f3112d0454de8a244b6001d98f1776f7",
+      "packageCount": 51
+    },
+    {
+      "distribution": "kali", "distributionVersion": "rolling",
+      "observedVersionId": "2026.3", "observedPrettyName": "Kali GNU/Linux Rolling",
+      "architecture": "arm64", "elfMachine": 183,
+      "file": "build/rootfs-release/kali-minimal-arm64.tgz",
+      "releaseName": "kali-minimal-arm64.tgz",
+      "rootfsVersion": "kali-rolling-arm64-1",
+      "compressedSize": 120971930, "extractedSize": 347647550,
+      "sha256": "3199fa976602bf30a39f9e89b971294d80800019108b32ae8d490ecc46b747d6",
+      "packageCount": 199
+    },
+    {
+      "distribution": "kali", "distributionVersion": "rolling",
+      "observedVersionId": "2026.3", "observedPrettyName": "Kali GNU/Linux Rolling",
+      "architecture": "amd64", "elfMachine": 62,
+      "file": "build/rootfs-release/kali-minimal-amd64.tgz",
+      "releaseName": "kali-minimal-amd64.tgz",
+      "rootfsVersion": "kali-rolling-amd64-1",
+      "compressedSize": 124460961, "extractedSize": 318802439,
+      "sha256": "c5559fdd8d648273b47da1e88830dac0fbbadf13cc2de7716119ff26c686c633",
+      "packageCount": 199
+    }
+  ]
+}

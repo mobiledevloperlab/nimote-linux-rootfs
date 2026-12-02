@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "distributions": {
+    "ubuntu": {
+      "name": "Ubuntu",
+      "version": "24.04",
+      "versionIdPattern": "^24\\.04(?:\\..*)?$",
+      "archiveStem": "ubuntu-minimal",
+      "packageManager": "apt",
+      "defaultShell": "/bin/bash",
+      "initScript": "ubuntu-bootstrap-v1"
+    },
+    "debian": {
+      "name": "Debian",
+      "version": "13",
+      "versionIdPattern": "^13(?:\\..*)?$",
+      "archiveStem": "debian-minimal",
+      "packageManager": "apt",
+      "defaultShell": "/bin/bash",
+      "initScript": "debian-bootstrap-v1"
+    },
+    "alpine": {
+      "name": "Alpine Linux",
+      "version": "3.22",
+      "versionIdPattern": "^3\\.22(?:\\..*)?$",
+      "archiveStem": "alpine-minimal",
+      "packageManager": "apk",
+      "defaultShell": "/bin/ash",
+      "initScript": "alpine-bootstrap-v1"
+    },
+    "kali": {
+      "name": "Kali Linux",
+      "version": "rolling",
+      "versionIdPattern": "^[0-9]{4}\\.[0-9]+(?:\\..*)?$",
+      "archiveStem": "kali-minimal",
+      "packageManager": "apt",
+      "defaultShell": "/bin/bash",
+      "initScript": "kali-bootstrap-v1"
+    }
+  },
+  "architectures": {
+    "arm64": {"elfMachine": 183, "packageArchitectures": ["arm64", "aarch64"]},
+    "amd64": {"elfMachine": 62, "packageArchitectures": ["amd64", "x86_64"]}
+  }
+}

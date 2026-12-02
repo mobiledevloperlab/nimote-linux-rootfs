@@ -1,0 +1,111 @@
+name: Verify and publish staged RootFS release
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Signing and client channel
+        type: choice
+        options: [qa, stable]
+        required: true
+      release_version:
+        description: Immutable version (rYYYY.MM.DD or rYYYY.MM.DD.N for QA)
+        required: true
+      confirm_publish:
+        description: Type PUBLISH after independent review
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: rootfs-${{ inputs.channel }}-${{ inputs.release_version }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    environment: ${{ inputs.channel == 'stable' && 'rootfs-production' || 'rootfs-qa' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python3 -m pip install --disable-pip-version-check cryptography
+      - name: Validate authorization and immutable names
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          VERSION: ${{ inputs.release_version }}
+          CONFIRM: ${{ inputs.confirm_publish }}
+        run: |
+          test "$CONFIRM" = PUBLISH || { echo "confirm_publish must be PUBLISH" >&2; exit 2; }
+          if test "$CHANNEL" = qa; then
+            [[ "$VERSION" =~ ^r[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]+$ ]] || exit 2
+            echo "TAG=qa-rootfs-$VERSION" >> "$GITHUB_ENV"
+          else
+            [[ "$VERSION" =~ ^r[0-9]{4}\.[0-9]{2}\.[0-9]{2}$ ]] || exit 2
+            echo "TAG=rootfs-$VERSION" >> "$GITHUB_ENV"
+          fi
+          echo "MANIFEST_DIR=manifests/$CHANNEL/$VERSION" >> "$GITHUB_ENV"
+          echo "PUBLIC_KEY=keys/$CHANNEL-ed25519-public.b64" >> "$GITHUB_ENV"
+      - name: Require a pre-existing draft and matching tag commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true || {
+            echo "Release must exist as a reviewed draft; published releases are immutable" >&2
+            exit 2
+          }
+          test "$(git rev-list -n1 "$TAG")" = "$GITHUB_SHA" || {
+            echo "Release tag must point to the reviewed workflow commit" >&2
+            exit 2
+          }
+      - name: Download staged release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dist
+          gh release download "$TAG" --dir dist
+      - name: Verify metadata, signatures and bytes
+        run: |
+          python3 scripts/check_repository.py
+          test -f "$PUBLIC_KEY"
+          for distro in ubuntu debian alpine kali; do
+            test -f "$MANIFEST_DIR/$distro/manifest.json"
+            test -f "dist/manifest-$distro.json"
+            cmp "$MANIFEST_DIR/$distro/manifest.json" "dist/manifest-$distro.json"
+            python3 scripts/verify_signed_manifest.py \
+              --manifest "dist/manifest-$distro.json" \
+              --public-key "$PUBLIC_KEY" --assets dist
+          done
+          (cd dist && sha256sum -c SHA256SUMS)
+          for distro in ubuntu debian alpine kali; do
+            test -s "dist/THIRD_PARTY_NOTICES-$distro.txt"
+            test -s "dist/source-manifest-$distro.json"
+          done
+          if grep -R -E 'BEGIN [A-Z0-9 ]*PRIVATE KEY' dist "$MANIFEST_DIR"; then
+            echo "Private key material found in release output" >&2
+            exit 2
+          fi
+      - name: Publish QA prerelease
+        if: inputs.channel == 'qa'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$TAG" --draft=false --prerelease
+      - name: Publish stable release
+        if: inputs.channel == 'stable'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$TAG" --draft=false --prerelease=false
+      - name: Re-download and re-verify published bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rm -rf dist
+          mkdir dist
+          gh release download "$TAG" --dir dist
+          (cd dist && sha256sum -c SHA256SUMS)

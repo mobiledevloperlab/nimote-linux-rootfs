@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "channels": {
+    "qa": {
+      "githubPrerelease": true,
+      "tagPattern": "^qa-rootfs-r[0-9]{4}\\.[0-9]{2}\\.[0-9]{2}(?:\\.[0-9]+)?$",
+      "publicKey": "keys/qa-ed25519-public.b64",
+      "githubEnvironment": "rootfs-qa"
+    },
+    "stable": {
+      "githubPrerelease": false,
+      "tagPattern": "^rootfs-r[0-9]{4}\\.[0-9]{2}\\.[0-9]{2}$",
+      "publicKey": "keys/stable-ed25519-public.b64",
+      "githubEnvironment": "rootfs-production"
+    }
+  }
+}

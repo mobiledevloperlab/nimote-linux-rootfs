@@ -1,0 +1,31 @@
+name: Verify repository metadata
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Validate repository policy and inventory
+        run: python3 scripts/check_repository.py
+      - name: Compile verification tools
+        run: python3 -m py_compile scripts/*.py
+      - name: Ensure no archives are tracked by Git
+        run: |
+          if git ls-files | grep -E '\.(tgz|tar|tar\.gz|tar\.xz|tar\.zst)$'; then
+            echo "RootFS archives must be GitHub Release assets, not Git files" >&2
+            exit 1
+          fi
