@@ -1,0 +1,48 @@
+name: Create QA draft release
+
+on:
+  push:
+    tags:
+      - "qa-rootfs-r*"
+
+permissions:
+  contents: write
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Validate QA tag and repository metadata
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^qa-rootfs-r[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]+$ ]] || exit 2
+          python3 scripts/check_repository.py
+      - name: Refuse an existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release already exists; immutable QA tags cannot be reused" >&2
+            exit 2
+          fi
+      - name: Create metadata-only QA draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#qa-rootfs-}"
+          gh release create "$GITHUB_REF_NAME" --draft \
+            --title "Nimote RootFS QA $version" \
+            --notes-file "docs/QA-$version.md" \
+            "manifests/qa/$version/ubuntu/manifest.json#manifest-ubuntu.json" \
+            "manifests/qa/$version/debian/manifest.json#manifest-debian.json" \
+            "manifests/qa/$version/alpine/manifest.json#manifest-alpine.json" \
+            "manifests/qa/$version/kali/manifest.json#manifest-kali.json" \
+            "keys/qa-ed25519-public.b64" \
+            "keys/qa-ed25519-public.sha256" \
+            "inventory/assets.json" \
+            "docs/AUDIT-2026-12-02.md" \
+            "docs/COMPLIANCE.md" LICENSE NOTICE
+
+          test "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = true
