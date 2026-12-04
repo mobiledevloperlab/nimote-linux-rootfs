@@ -35,11 +35,11 @@ when:
 5. the per-image compliance summary is `overall = pass`.
 
 The candidate matrix generates `SOURCE-BUNDLE-<distro>.tar.gz` and
-`source-delivery-<distro>.json` from both architectures. QA carries those assets;
-Stable verifies and reuses the exact QA bundles. A missing or unresolved mapping
-blocks source-bundle generation. A `review` result remains visible and blocks
-Stable; for this acceptance run, review redistribution obligations before
-publishing any new public QA release.
+`source-delivery-<distro>.json` from both architectures. Public QA carries those
+assets; Stable verifies and reuses the exact QA bundles. A missing or unresolved
+mapping blocks source-bundle generation. Both new QA and Stable require `pass`
+for every selected image. Alpine stays build-only; neither its RootFS nor its
+source archive is uploaded or published while redistribution is blocked.
 
 Anything else is `review`, with the blockers listed in the summary. The stable
 workflow must fail rather than publish `review` evidence.

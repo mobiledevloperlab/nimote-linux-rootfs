@@ -130,8 +130,9 @@ creates ambiguity. The legacy QA release has one; new releases do not.
 - Stable manifests are signed with `ROOTFS_STABLE_ED25519_PRIVATE_KEY_B64`.
 - A stable client pins the stable public key and only follows non-prerelease
   releases. A QA client pins the QA key and only follows prereleases.
-- Re-signing a QA manifest with the stable key is forbidden. The release tooling
-  verifies the channel key fingerprint and records it in `inventory.json`.
+- A QA payload must not be signed with the Stable key unchanged. Promotion
+  verifies the QA payload and archive, rewrites the release metadata for Stable,
+  and signs with the independent Stable key without changing archive bytes.
 
 ## Current client trust state (important)
 
@@ -155,9 +156,10 @@ Stable.
 
 ## Signed channel index
 
-Each new release includes `channel-index-<channel>.json`, a signed envelope
-containing the tag, version, per-distribution manifest hashes, archive hashes and
-compliance status.
+The QA workflow includes `channel-index-qa.json`, a signed envelope containing
+its tag, version, per-distribution manifest hashes, archive hashes and
+compliance status. The first Stable workflow requires signed per-distro
+manifests, not a signed channel index.
 
 The current client does **not** fetch this index; it still uses the GitHub
 Releases API and `manifest-<distro>.json`. The index is additive, is verified by

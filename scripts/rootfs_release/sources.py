@@ -270,7 +270,7 @@ def alpine_apkbuild_sources(
 
     archive_entry = {
         "url": archive["url"],
-        "filename": Path(urllib.parse.urlparse(archive["url"]).path).name,
+        "filename": archive.get("filename") or Path(urllib.parse.urlparse(archive["url"]).path).name,
         "size": int(archive["size"]),
         "sha256": archive["sha256"],
     }

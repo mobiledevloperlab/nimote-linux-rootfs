@@ -155,7 +155,11 @@ jobs:
             --work "work/${{ matrix.distro }}-${{ matrix.arch }}" 2>&1 | tee rootfs-build.log
           rc=${PIPESTATUS[0]}
           if (( rc != 0 )); then
-            while IFS= read -r line; do printf '::error::%s\n' "${line//%/%25}"; done < <(tail -n 12 rootfs-build.log)
+            printf '::error::build-rootfs exited %s\n' "$rc"
+            while IFS= read -r line; do printf '::error::%s\n' "${line//%/%25}"; done < <(
+              grep -Ei '^(E:|err:|error|failed)|killed|corruption|aborted|no space' rootfs-build.log | tail -n 5
+              tail -n 4 rootfs-build.log
+            )
           fi
           exit "$rc"
       - name: Generate notices, SBOM and source mapping
