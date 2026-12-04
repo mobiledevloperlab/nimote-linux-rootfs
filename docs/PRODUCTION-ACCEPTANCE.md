@@ -74,3 +74,5 @@
 ### 本轮结论
 
 Debian 13 的**构建、SBOM、notices、对应源码和合规门已通过真实 CI**，但**没有完成 QA 端到端验收**：缺 `rootfs-qa` Environment 和既有 QA 签名 Secret，因而无法生成签名 manifest、QA Draft、公网下载、客户端发现/安装和真机 SSH/PTY。真机 SSH 另有未解决故障，设备当前离线。没有创建新 QA/Stable，没有修改历史 `qa-rootfs-r2026.12.02.1`，没有修改 NimoteCode 源码或用户数据。
+
+本轮证据提交 `60ac233` 已推送；`Verify repository metadata` 运行 [47358455993](https://github.com/mobiledevloperlab/nimote-linux-rootfs/actions/runs/47358455993) 成功。

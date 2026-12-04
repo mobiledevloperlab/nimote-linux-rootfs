@@ -108,4 +108,5 @@ adb forward 后 ssh 报 Connection timed out during banner exchange。
      重跑真实公网下载、客户端发现/安装、SSH/PTY/重连和 APK 原地升级。
 
 本轮记录：docs/PRODUCTION-ACCEPTANCE.md、docs/evidence/2026-12-04/ 下新增文件。
+文档提交 60ac233 已推送，GitHub Actions `Verify repository metadata` 运行 47358455993 成功。
 没有创建新 QA/Stable，没有改动历史 Release，没有发布 Stable。
