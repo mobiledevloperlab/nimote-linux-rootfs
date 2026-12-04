@@ -1,107 +1,94 @@
-# RootFS 生产验收配置（仓库管理员）
+# RootFS 发布验收（仓库维护者）
 
-**本次只验收，不发布 Stable。保留 `qa-rootfs-r2026.12.02.1`，不要改动、删除或复用该 tag。** 当前阻断项与执行记录见 [生产验收报告](docs/PRODUCTION-ACCEPTANCE.md)。
+本轮只发布经审核的新 **QA**，并验证 Stable 晋级；**不发布 Stable，不改历史 Release 或 tag**。Alpine 只构建和生成审计报告，合规通过前不上传 Alpine RootFS 或源码归档，也不发行新的公开 QA/Stable。`core` = Ubuntu、Debian、Kali；也可按单个发行版发布。
 
-## 1. GitHub 配置
+## 一次性配置
 
 ```bash
 repo=mobiledevloperlab/nimote-linux-rootfs
 gh auth login
 gh auth status
-bash scripts/verify-local.sh  # Python 3.12+、cryptography、PyYAML、actionlint、shellcheck
 ```
 
-将验收变更通过 PR 合入 `master`。在 GitHub **Settings** 中配置：
+SSH 可推送和触发 CI；`gh` 的 HTTPS 认证另外用于手动 dispatch、读取私有日志、配置 Settings 与 Secrets。用仓库管理员账户认证，不创建长期 PAT Secret，不使用付费外部服务。
 
-| 位置 | 配置 |
+| 位置 | 必需设置 |
 | --- | --- |
-| Branch protection / Branch ruleset | 保护 `master`，要求 PR 和 `Verify repository metadata` 通过，禁止强推、删除；管理员也遵守。 |
-| Tag ruleset | Active，匹配 `refs/tags/qa-rootfs-r*` 和 `refs/tags/rootfs-r*`，限制 **更新及删除**，不限制创建，不给常规发布流程绕过权限。不要改写已有 tag。 |
-| General → Releases | 开启 **Immutable Releases**。用新 QA Release 的 `immutable` 字段验证；此设置不会补锁历史 Release，不要为此重发历史 QA。 |
-| Environments → `rootfs-qa` | 允许 `master` 手动发布；如保留 tag 触发方式，也允许 `qa-rootfs-r*` tag，仅由管理员给评审后的提交打 tag。建议加 required reviewer。 |
-| Environments → `rootfs-production` | 仅 `master` 分支，不允许 tag；配置 required reviewer（有独立复核人时禁用自审），不允许管理员绕过可用的保护。 |
-| Actions | 保持默认 token 最小权限；确认仓库策略允许 workflow 声明的 `contents: write`（QA/将来的正式发布）。候选构建只读。无需另建 PAT Secret，也不增加付费服务。 |
+| **General → Releases** | 启用 **Immutable Releases**。它不追溯历史版本；用新 QA Release 的 `immutable: true` 验证。 |
+| **Branches / Rulesets** | 保护 `master`，要求 `Verify repository metadata` 通过、禁止强推及删除。Active tag 规则匹配 `refs/tags/qa-rootfs-r*` 和 `refs/tags/rootfs-r*`，限制更新、删除，不限制创建。 |
+| **Environments → `rootfs-qa`** | 仅允许 `master` 手动发布；如用 SSH tag 方式，也允许 `qa-rootfs-r*` tag。 |
+| **Environments → `rootfs-production`** | 仅允许 `master`，不允许 tag。独立 reviewer 可选；个人维护可用分支限制、显式确认和密钥隔离，不配置无法自审的门槛。 |
+| **Actions** | 默认权限最小化；允许发布工作流按 jobs 声明申请 `contents: write`。只构建的 CI 不需密钥或写权限。 |
+
+**只设置这两个 Environment Secrets：**
 
 ```bash
-python3 scripts/check_github_settings.py --repository "$repo"
-gh api "repos/$repo/rulesets"
-gh api "repos/$repo/environments/rootfs-qa"
-gh api "repos/$repo/environments/rootfs-production"
-gh api "repos/$repo/branches/master/protection"
-```
-
-请逐项核对实际设置（含规则匹配、reviewers 和 Immutable Releases 开关）；审计脚本不覆盖全部字段。权限不足或功能不可用应记录为 blocker，而非放宽保护。
-
-## 2. 签名密钥与 Environment Secrets
-
-| Environment | Secret | 值 |
-| --- | --- | --- |
-| `rootfs-qa` | `ROOTFS_QA_ED25519_PRIVATE_KEY_B64` | 现有 QA 密钥；必须匹配 `keys/qa-ed25519-public.b64`。先检查匹配，不能替换公钥来通过。 |
-| `rootfs-production` | `ROOTFS_STABLE_ED25519_PRIVATE_KEY_B64` | 独立 Stable 密钥；不得复用 QA。仅在离线仪式、评审和生产环境保护完成后设置。 |
-
-在可信离线机器生成 Stable 密钥并做两份加密备份，私钥只读入授权的 Secret，不得出现在命令参数、Git、日志或 Artifact。工具接受 `0600` PEM 或 32 字节原始种子的 Base64：
-
-```bash
-# 离线执行（不要指向工作树）
-python3 -m scripts.rootfs_release keygen --out /secure/offline/nimote-rootfs-stable
-# 只把 ed25519-public.b64 安全转移至工作树的 keys/stable-ed25519-public.b64 后：
-python3 -m scripts.rootfs_release public-fingerprint --public-key keys/stable-ed25519-public.b64
-```
-
-独立核对指纹，更新 `config/channels.json` 的 `channels.stable.publicKeyFingerprintSha256` 和 `keys/README.md`，只提交公钥与指纹。用已核对的本地密钥文件或安全输入设置 Secret（不使用 `-b`）：
-
-```bash
+# 已有 QA 私钥；必须与 keys/qa-ed25519-public.b64 匹配，不能用新 QA 钥匙替代。
+python3 -m scripts.rootfs_release check-key --channel qa --private-key "$QA_PRIVATE_KEY_FILE"
 gh secret set ROOTFS_QA_ED25519_PRIVATE_KEY_B64 -R "$repo" --env rootfs-qa < "$QA_PRIVATE_KEY_FILE"
+
+# 独立 Stable 密钥，在离线机器生成；不要在工作树内生成。
+python3 -m scripts.rootfs_release keygen --out /secure/offline/nimote-rootfs-stable
+# 仅转移 ed25519-public.b64 到 keys/stable-ed25519-public.b64，核对指纹：
+python3 -m scripts.rootfs_release public-fingerprint --public-key keys/stable-ed25519-public.b64
+# 把公钥指纹写入 config/channels.json 的 channels.stable.publicKeyFingerprintSha256
+# 和 keys/README.md，只提交公钥及指纹。
 gh secret set ROOTFS_STABLE_ED25519_PRIVATE_KEY_B64 -R "$repo" --env rootfs-production < "$STABLE_PRIVATE_KEY_FILE"
-gh secret list -R "$repo" --env rootfs-qa
-gh secret list -R "$repo" --env rootfs-production
+
+python3 scripts/check_github_settings.py --repository "$repo"
 ```
 
-轮换是客户端信任变更：先安排客户端换钉公钥，保留历史验签公钥，撤销旧 Secret。详见 [KEY-CEREMONY.md](docs/KEY-CEREMONY.md)。
+私钥文件须 `0600`。工具接受 PEM 或 32 字节原始种子的 Base64。做两份加密离线备份；不用 `-b`，不把私钥放进 Git、日志、Artifact 或聊天。轮换时先安排客户端更换信任公钥，保留历史验签公钥，再撤销旧 Secret。设置审计脚本不覆盖全部字段；核对 Settings 界面中的规则和 Environment 限制。
 
-## 3. 实际 CI 与 QA 发布验收
-
-先在 `master` 执行无发布、无需签名密钥的真实 Actions。`qa` 变量用一个未使用的版本；不推旧 tag。为每个 `RUN_ID` 归档 Actions URL、jobs/steps、产物名和日志。
+## 实际 CI（不发布）
 
 ```bash
-qa=rYYYY.MM.DD.N  # 替换成未使用的 QA 版本
-# 预检：8 个构建 job、4 个 source job、Alpine audit artifact；不创建 Release
+qa=rYYYY.MM.DD.N  # 替换为未使用的 QA 版本
+# 全量：4 distro × 2 ABI，及 4 份源码包生成；Alpine 不上传归档。
 gh workflow run rootfs-build.yml -R "$repo" --ref master -f release_version="$qa"
-gh run list -R "$repo" --workflow rootfs-build.yml --limit 5
+# 无 REST 认证时可改用 SSH（两种方式择一）：
+git -c core.sshCommand='ssh -o BatchMode=yes -o ProxyCommand=none' \
+  push origin HEAD:"refs/tags/ci-rootfs-$qa"
+# 单 distro 的只构建 tag 示例：ci-rootfs-debian-rYYYY.MM.DD.N
+
 gh run watch "$RUN_ID" -R "$repo" --exit-status
 gh run view "$RUN_ID" -R "$repo" --log > "ci-$RUN_ID.log"
-gh run download "$RUN_ID" -R "$repo" -n alpine-license-audit -D "audit-$RUN_ID"
 ```
 
-仅在对应源码和许可交付经审核、预检成功且 QA 密钥就绪时，发新 QA。核对 Actions 的 `headSha` 是已评审提交，同样保留完整日志。设置实际客户端支持的 `min_app_version_code`（示例 `70`）。该流程会重新构建 **QA**，并验签、上传及重新下载验证发布后的内容。
+`RUN_ID` 从 Actions 页面或 `gh run list` 取值。若全量未通过，可单独核对目标范围的两个 build job 和对应 source job；**不把范围外失败算作通过**。真实 CI 记录不能由本地单测替代。
+
+## 新 QA 和设备验收
+
+只在选定范围的双架构构建、源码生成和许可复核都通过、QA Secret 与保护配置就绪后操作。`dist` 允许 `core`、`ubuntu`、`debian`、`kali`，每个 QA tag/版本全局唯一。工作流要求范围内每份合规报告均 `pass`。
 
 ```bash
+dist=core
 gh workflow run create-qa-draft.yml -R "$repo" --ref master \
-  -f release_version="$qa" -f min_app_version_code=70 -f confirm=BUILD_QA
-gh run list -R "$repo" --workflow create-qa-draft.yml --limit 5
+  -f release_version="$qa" -f distribution="$dist" \
+  -f min_app_version_code=70 -f confirm=BUILD_QA
+# 仅 core 可经 qa-rootfs-$qa tag 推送触发；ci-rootfs-* 不会发布。
 gh run watch "$QA_RUN_ID" -R "$repo" --exit-status
-gh run view "$QA_RUN_ID" -R "$repo" --log > "qa-$QA_RUN_ID.log"
 gh api "repos/$repo/releases/tags/qa-rootfs-$qa" --jq '{tag_name,draft,prerelease,immutable}'
-python3 -m scripts.rootfs_release verify-remote --repository "$repo" \
+scope="$dist"; [[ "$dist" != core ]] || scope=ubuntu,debian,kali
+python3 -m scripts.rootfs_release --distros "$scope" verify-remote --repository "$repo" \
   --channel qa --version "$qa" --public-key keys/qa-ed25519-public.b64 \
-  --require-compliance-assets --require-source-bundles --require-channel-index \
-  | tee "qa-$qa-verification.json"
+  --require-compliance-assets --require-source-bundles --require-channel-index
 ```
 
-然后在真实设备上完成 [ARM64 验收](docs/ARM64-ACCEPTANCE.md)（另做 AMD64 emulator，不以此代替 ARM64）。
+`70` 是示例，按实际测试 APK 的 versionCode 设置。保留运行日志，按 [设备清单](docs/ARM64-ACCEPTANCE.md)在已授权 ARM64 真机和 x86_64 Android emulator 上用 QA 下载版验收。先解除 ADB `offline`（解锁、重新插拔并确认 USB 调试授权）；模拟器主机需已有 Android Emulator/AVD 和可用的 `/dev/kvm`。不清理用户数据，不用模拟器替代真机。
 
-## 4. QA → Stable 仅验收，不创建 Release
+## Stable 仅验收
 
-新 QA 的 8 份合规报告均为 `pass`、真机验收通过、独立 Stable key 和生产环境就绪后，**只允许运行 `verify_only=true` + `VERIFY_STABLE`**。它从 QA 下载并复用 8 个 RootFS 和 4 个源码归档，验证全部签名/校验和、重新生成 Stable 元数据并签名，逐个比较 8 对 SHA-256；不重建，不创建 tag/draft/release，也不上传 Stable 签名或包（只上传比较报告）。不使用历史 QA 做验证。
+前提：新 QA 在同一范围内通过设备验收，生产环境和独立 Stable 密钥就绪。**只运行 `verify_only=true` + `VERIFY_STABLE`。** 复用 QA 的 RootFS 和源码归档，签署 Stable distro manifest，不重建、不创建 tag 或 Release，只上传 SHA-256 对照报告。单发行版应有 2 对相同哈希，`core` 应有 6 对。签名 Channel Index 不是首次 Stable 验收门槛。
 
 ```bash
-stable=rYYYY.MM.DD  # 替换成全新、未占用的 Stable 版本
-# 不要使用正式发布的 confirmation
+stable=rYYYY.MM.DD  # 替换为未使用的 Stable 版本
+# dist 必须与 QA Release 的完整范围相同。
 gh workflow run release-stable.yml -R "$repo" --ref master \
-  -f qa_version="$qa" -f stable_version="$stable" -f verify_only=true -f confirm=VERIFY_STABLE
-gh run list -R "$repo" --workflow release-stable.yml --limit 5
+  -f qa_version="$qa" -f stable_version="$stable" -f distribution="$dist" \
+  -f verify_only=true -f confirm=VERIFY_STABLE
 gh run watch "$PROMOTION_RUN_ID" -R "$repo" --exit-status
 gh run download "$PROMOTION_RUN_ID" -R "$repo" -n stable-archive-comparison -D promotion-evidence
 ```
 
-门槛是八个唯一归档均 `match: true`，Release 与 tag 均未创建。Stable 客户端构建应使用下载模式、`LOCAL_LINUX_ROOTFS_RELEASE_CHANNEL=stable`、`LOCAL_LINUX_ROOTFS_RELEASE_REPOSITORY=$repo` 和 `LOCAL_LINUX_ROOTFS_PUBLIC_KEY=<已复核的 Stable 原始公钥 Base64>`。不要让 CI 复用 QA 配置。当前客户端不读取签名 Channel Index；如果将它作为强制客户端验收项，需要单独立项。真实 Stable 在线发现/安装在禁止发布期间仍是 blocker。
+Stable 下载版客户端构建须使用 `LOCAL_LINUX_ROOTFS_RELEASE_CHANNEL=stable`、`LOCAL_LINUX_ROOTFS_RELEASE_REPOSITORY=$repo`、`LOCAL_LINUX_ROOTFS_PUBLIC_KEY=<已复核的 Stable 原始公钥 Base64>`。不要改原有 bundled 构建或清除用户环境。没有公开 Stable 时，真实 Stable 在线发现与安装仍不可验收。

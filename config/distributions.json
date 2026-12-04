@@ -207,7 +207,7 @@
             "main"
           ],
           "keyring": "/usr/share/keyrings/kali-archive-keyring.gpg",
-          "releaseSha256": "30b4e982ebe0cab5393125c6493cf8fc449ca4478e125540193baa972fd4fdee"
+          "releaseSha256": "41d58e3747a10607610b20e80fd23dbe63da21285310f34c093bc51636857dc1"
         }
       }
     }
