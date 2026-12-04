@@ -18,7 +18,7 @@ Debian QA Draft。硬阻断是 GitHub rootfs-qa Environment 与既有 QA 签名 
 
 1. GitHub QA 环境、Secret 与发布权限检查
 ----------------------------------------
-只读 GitHub API 实际结果：
+初始只读审计（配置前）：
 
 - environments: total_count=0
 - actions/secrets: total_count=0
@@ -30,15 +30,31 @@ Debian QA Draft。硬阻断是 GitHub rootfs-qa Environment 与既有 QA 签名 
 - actions/permissions/workflow: default_workflow_permissions=read
 
 python3 scripts/check_github_settings.py --repository mobiledevloperlab/nimote-linux-rootfs
-输出 4 个 BLOCKER：
+当时输出 4 个 BLOCKER：master 未保护、无 tag ruleset、rootfs-qa 缺失、
+rootfs-production 缺失。
 
-  BLOCKER: branch master is not protected
-  BLOCKER: no repository ruleset protects release tags
-  BLOCKER: environment rootfs-qa is missing
-  BLOCKER: environment rootfs-production is missing
+随后使用已登录的 gh 完成可配置项：
 
-当前环境没有 ROOTFS_QA_ED25519_PRIVATE_KEY_B64，也没有找到与已提交 QA 公钥指纹
-9eb9f82652b3e3847f7c6561999131bb061e013304ec863a4f6eb34b10d3f2de 匹配的既有私钥。
+- PUT repos/{repo}/immutable-releases（无 body）成功：
+    {"enabled": true, "enforced_by_owner": false}
+- 创建 Environment rootfs-qa 与 rootfs-production，均启用 custom branch policy。
+- rootfs-qa deployment policies: master (branch), qa-rootfs-r* (tag)。
+- rootfs-production deployment policies: master (branch)。
+- master 分支保护：required check "Verify repository metadata"、strict=true、
+  enforce_admins=true、allow_force_pushes=false、allow_deletions=false。
+- tag ruleset 28758797 "Protect release tags"：target=tag，active，
+  refs/tags/qa-rootfs-r* 与 refs/tags/rootfs-r*，rules=deletion+update，
+  bypass_actors=[]。
+- 复核脚本现在 exit 0，blockers=[]。
+
+仍然阻断：
+
+- environments/rootfs-qa/secrets: total_count=0
+- environments/rootfs-production/secrets: total_count=0
+- actions/secrets: total_count=0
+- 当前环境没有 ROOTFS_QA_ED25519_PRIVATE_KEY_B64，也没有找到与已提交 QA 公钥指纹
+  9eb9f82652b3e3847f7c6561999131bb061e013304ec863a4f6eb34b10d3f2de 匹配的既有私钥。
+
 按 SETUP.md 不得生成新 QA 密钥替代，因此没有触发 create-qa-draft，没有创建
 Debian QA Draft，也没有签名、上传或发布新 QA。Secret 值不可读回，必须由管理员用
 既有离线 QA 私钥配置。
@@ -46,6 +62,7 @@ Debian QA Draft，也没有签名、上传或发布新 QA。Secret 值不可读�
 证据：
   docs/evidence/2026-12-04/github-settings-and-secret-audit.md
   docs/evidence/2026-12-04/github-settings-audit.json
+  docs/evidence/2026-12-04/github-settings-after-config.json
 
 
 2. Debian 13 真实 build-only CI
@@ -237,14 +254,15 @@ package() 只创建空目录。alpine-license-audit.json 中这些 origin 的 ca
 
 8. 剩余阻断项
 -------------
-1) 无 rootfs-qa Environment，无匹配既有 QA 公钥的
+1) rootfs-qa Environment 已创建，但没有匹配既有 QA 公钥的
    ROOTFS_QA_ED25519_PRIVATE_KEY_B64。
    无法签名 manifest、创建 Debian QA Draft、上传 Release；
    后续公网下载/客户端发现安装全部不可验收。
-2) Immutable Releases 关闭；master 无保护；无 release tag ruleset；
-   rootfs-production 缺失。
-3) ARM64 真机 SSH 未通过：listener 已绑定但无 SSH banner；设备离线；
-   真实 SSH/PTY/重连、完整公网下载、断点恢复、DNS 恢复均未验收。
+2) GitHub 发布保护已完成（Immutable Releases、master 保护、tag ruleset、
+   rootfs-qa/rootfs-production）；不构成阻断。
+3) ARM64 真机 SSH 未通过：listener 已绑定但无 SSH banner；设备当前 USB offline
+   且无线端点拒绝连接；真实 SSH/PTY/重连、完整公网下载、断点恢复、DNS 恢复
+   均未验收。
 4) 无 x86_64 Android 模拟器（无 /dev/kvm、无 emulator/system-images）。
 5) Ubuntu ARM64 QEMU 间歇内存损坏；Kali ARM64 openssh-server 安装失败。
 6) Alpine 合规仍 review，禁止公开分发。
@@ -252,30 +270,28 @@ package() 只创建空目录。alpine-license-audit.json 中这些 origin 的 ca
    未发布 Stable。
 
 
-9. 管理员下一步（必须先完成第 1 项）
+9. 管理员下一步（只剩 Secret 与真机）
 ------------------------------------
   repo=mobiledevloperlab/nimote-linux-rootfs
   gh auth login
   gh auth status
 
-1. Settings -> General -> Releases：启用 Immutable Releases。
-2. Branches/Rulesets：保护 master，要求 Verify repository metadata；
-   为 refs/tags/qa-rootfs-r* 和 refs/tags/rootfs-r* 限制更新/删除。
-3. 创建 Environment rootfs-qa，仅允许 master（tag 触发则允许 qa-rootfs-r* tag）。
-4. 用既有离线 QA 私钥设置 Secret，不得新生成：
+GitHub 发布保护已配置完成。当前唯一发布阻断是 QA 签名 Secret：
+
+1. 用既有离线 QA 私钥设置 Secret，不得新生成：
      python3 -m scripts.rootfs_release check-key --channel qa \
        --private-key "$QA_PRIVATE_KEY_FILE"
      gh secret set ROOTFS_QA_ED25519_PRIVATE_KEY_B64 -R "$repo" \
        --env rootfs-qa < "$QA_PRIVATE_KEY_FILE"
-5. 创建 rootfs-production（仅 master）；Stable 密钥本轮不设置、不发布。
-6. 复核：
+2. 复核：
      python3 scripts/check_github_settings.py --repository "$repo"
-7. 选择未使用 QA 版本，优先 Debian：
+     gh api repos/$repo/environments/rootfs-qa/secrets
+3. 选择未使用 QA 版本，优先 Debian：
      qa=rYYYY.MM.DD.N
      gh workflow run create-qa-draft.yml -R "$repo" --ref master \
        -f release_version="$qa" -f distribution=debian \
        -f min_app_version_code=70 -f confirm=BUILD_QA
-8. 新 QA 发布后，先解锁并恢复 ARM64 真机无线 ADB，再重跑真实公网下载、
+4. 新 QA 发布后，先解锁并恢复 ARM64 真机无线/USB ADB，再重跑真实公网下载、
    客户端发现/安装、SSH/PTY/重连和 APK 原地升级。
 
 

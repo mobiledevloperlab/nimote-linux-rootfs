@@ -76,3 +76,16 @@
 Debian 13 的**构建、SBOM、notices、对应源码和合规门已通过真实 CI**，但**没有完成 QA 端到端验收**：缺 `rootfs-qa` Environment 和既有 QA 签名 Secret，因而无法生成签名 manifest、QA Draft、公网下载、客户端发现/安装和真机 SSH/PTY。真机 SSH 另有未解决故障，设备当前离线。没有创建新 QA/Stable，没有修改历史 `qa-rootfs-r2026.12.02.1`，没有修改 NimoteCode 源码或用户数据。
 
 本轮证据提交 `60ac233` 已推送；`Verify repository metadata` 运行 [47358455993](https://github.com/mobiledevloperlab/nimote-linux-rootfs/actions/runs/47358455993) 成功。
+
+### 2026-12-04 15:13 UTC 发布保护配置更新
+
+使用已登录的 `gh` 完成非 Secret 配置：
+
+- Immutable Releases：`enabled: true`
+- 创建 `rootfs-qa`、`rootfs-production` Environment
+- `rootfs-qa` 允许 `master` 与 `qa-rootfs-r*` tag；`rootfs-production` 只允许 `master`
+- `master` 分支保护：要求 `Verify repository metadata`，禁止强推/删除，管理员同样受限
+- tag ruleset `28758797`：限制 `qa-rootfs-r*`、`rootfs-r*` 的更新和删除，不限制创建
+- `scripts/check_github_settings.py`：exit 0，blockers=[]
+
+仍阻断：`rootfs-qa/secrets` 为 0，没有 `ROOTFS_QA_ED25519_PRIVATE_KEY_B64`，也没有匹配既有 QA 公钥的私钥。发布保护已就绪，但 Debian QA Draft 仍不能创建。详见 [配置审计](evidence/2026-12-04/github-settings-and-secret-audit.md) 和 [配置后响应](evidence/2026-12-04/github-settings-after-config.json)。

@@ -107,3 +107,55 @@ gh workflow run create-qa-draft.yml -R "$repo" --ref master \
 ```
 
 在 Secret 就绪前触发会停在 `Import the QA signing key`，不会产生可用 Release；本轮没有触发该失败路径。
+
+## 2026-12-04 15:13 UTC 配置结果（更新）
+
+使用已登录的 `gh`（管理员权限，token scopes 含 `repo`, `workflow`）实际执行了非 Secret 的发布保护配置：
+
+```bash
+repo=mobiledevloperlab/nimote-linux-rootfs
+gh api -X PUT "repos/$repo/immutable-releases"
+gh api -X PUT "repos/$repo/environments/rootfs-qa" --input env-qa.json
+gh api -X PUT "repos/$repo/environments/rootfs-production" --input env-prod.json
+gh api -X POST "repos/$repo/environments/rootfs-qa/deployment-branch-policies" -f name=master -f type=branch
+gh api -X POST "repos/$repo/environments/rootfs-qa/deployment-branch-policies" -f name='qa-rootfs-r*' -f type=tag
+gh api -X POST "repos/$repo/environments/rootfs-production/deployment-branch-policies" -f name=master -f type=branch
+gh api -X PUT "repos/$repo/branches/master/protection" --input branch-protection.json
+gh api -X POST "repos/$repo/rulesets" --input tag-ruleset.json
+```
+
+实际结果：
+
+- `immutable-releases`: `{"enabled": true, "enforced_by_owner": false}`
+- `rootfs-qa` 与 `rootfs-production`: 已创建，`custom_branch_policies: true`
+- `rootfs-qa` policies: `master` (branch)、`qa-rootfs-r*` (tag)
+- `rootfs-production` policies: `master` (branch)
+- `master` protection: required check `Verify repository metadata`，`strict: true`，`enforce_admins: true`，禁止强推/删除
+- tag ruleset `28758797` `Protect release tags`: `active`，`refs/tags/qa-rootfs-r*`、`refs/tags/rootfs-r*`，rules `deletion` + `update`，`bypass_actors: []`
+- `python3 scripts/check_github_settings.py --repository "$repo"`：**exit 0，blockers=[]**（仅保留 API 不暴露 `immutable_releases` 字段的 warning）
+
+原始响应：[github-settings-after-config.json](github-settings-after-config.json)。
+
+## 仍然阻断：QA 签名 Secret
+
+配置后再次读取：
+
+```text
+repos/{repo}/environments/rootfs-qa/secrets        total_count=0
+repos/{repo}/environments/rootfs-production/secrets total_count=0
+repos/{repo}/actions/secrets                       total_count=0
+```
+
+当前环境仍没有 `ROOTFS_QA_ED25519_PRIVATE_KEY_B64`，也没有找到与已提交 QA 公钥指纹 `9eb9f82652b3e3847f7c6561999131bb061e013304ec863a4f6eb34b10d3f2de` 匹配的既有私钥。按 SETUP.md 不得生成新 QA 密钥替代。
+
+因此：**发布保护已就绪，但 Debian QA Draft 仍不能创建。** 管理员只需用既有离线 QA 私钥设置 `rootfs-qa` 的 `ROOTFS_QA_ED25519_PRIVATE_KEY_B64`，然后即可 dispatch Debian QA。
+
+```bash
+python3 -m scripts.rootfs_release check-key --channel qa --private-key "$QA_PRIVATE_KEY_FILE"
+gh secret set ROOTFS_QA_ED25519_PRIVATE_KEY_B64 -R "$repo" --env rootfs-qa < "$QA_PRIVATE_KEY_FILE"
+python3 scripts/check_github_settings.py --repository "$repo"
+qa=rYYYY.MM.DD.N
+gh workflow run create-qa-draft.yml -R "$repo" --ref master \
+  -f release_version="$qa" -f distribution=debian \
+  -f min_app_version_code=70 -f confirm=BUILD_QA
+```
