@@ -6,12 +6,20 @@ versa.
 
 ## What is committed
 
-- `keys/qa-ed25519-public.b64` — raw 32-byte QA public key, Base64.
+- `keys/qa-ed25519-public.b64` — current raw 32-byte QA public key, Base64.
+- `keys/qa-ed25519-public-legacy.b64` — previous QA key retained for historical verification.
 - `keys/stable-ed25519-public.b64` — only after the stable ceremony.
-- `keys/qa-ed25519-public.sha256` — fingerprint of the decoded raw QA key.
+- `keys/qa-ed25519-public.sha256` — fingerprint of the decoded current QA key.
+- `keys/qa-ed25519-public-legacy.sha256` — fingerprint of the legacy QA key.
 - No private key, seed, password, recovery file or encrypted copy is committed.
 
-Current QA fingerprint:
+Current QA fingerprint (rotated 2026-12-04):
+
+```text
+b899499df57778d1a24fb288c04db627f506cac8d09bbf77f65b77e0e337f015
+```
+
+Legacy QA fingerprint (historical verification only):
 
 ```text
 9eb9f82652b3e3847f7c6561999131bb061e013304ec863a4f6eb34b10d3f2de
@@ -76,7 +84,7 @@ step.
 
 ## QA key
 
-The existing QA key is stored as `ROOTFS_QA_ED25519_PRIVATE_KEY_B64` in the
+The current QA key is stored as `ROOTFS_QA_ED25519_PRIVATE_KEY_B64` in the
 `rootfs-qa` environment. It is a separate key and must never be used for a
 stable release. If the QA key is rotated, publish a new QA public key and
 fingerprint in a reviewed commit first; existing releases remain verifiable with

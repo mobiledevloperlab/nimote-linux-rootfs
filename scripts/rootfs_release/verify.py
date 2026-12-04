@@ -210,6 +210,7 @@ def check_repository(root: Path | None = None) -> dict:
     channels = configs["channels"]
     report: dict[str, Any] = {"channels": {}, "keys": {}, "manifests": []}
 
+    legacy_by_channel: dict[str, list[tuple[str, Any]]] = {}
     for channel in CHANNELS:
         spec = channels[channel]
         key_path = root / spec["publicKey"]
@@ -235,6 +236,23 @@ def check_repository(root: Path | None = None) -> dict:
                     f"{channel} key fingerprint file is stale")
         report["keys"][channel] = fingerprint
         report["channels"][channel]["status"] = "provisioned"
+        legacy_entries = []
+        for entry in spec.get("legacyPublicKeys", []):
+            legacy_path = root / entry["path"]
+            require(legacy_path.is_file(), f"legacy public key is missing: {legacy_path}")
+            legacy_key = load_public_key(legacy_path)
+            legacy_fingerprint = public_key_fingerprint(legacy_key)
+            expected_legacy = entry.get("fingerprintSha256", "")
+            if expected_legacy:
+                require(legacy_fingerprint == expected_legacy,
+                        f"{channel} legacy public key fingerprint mismatch")
+            require(legacy_fingerprint != fingerprint,
+                    f"{channel} legacy public key must differ from the current key")
+            legacy_entries.append({"path": entry["path"],
+                                   "fingerprintSha256": legacy_fingerprint})
+            legacy_by_channel.setdefault(channel, []).append((entry["path"], legacy_key))
+        if legacy_entries:
+            report["channels"][channel]["legacyPublicKeys"] = legacy_entries
 
     if "qa" in report["keys"] and "stable" in report["keys"]:
         require(report["keys"]["qa"] != report["keys"]["stable"],
@@ -262,15 +280,32 @@ def check_repository(root: Path | None = None) -> dict:
             key_path = root / spec["publicKey"]
             if not key_path.is_file():
                 fail(f"{channel} manifest exists without a public key: {path}")
-            payload = verify_manifest_file(
-                path, configs, channel, version,
-                load_public_key(key_path),
-            )
+            primary_key = load_public_key(key_path)
+            try:
+                payload = verify_manifest_file(
+                    path, configs, channel, version, primary_key,
+                )
+                matched_key = spec["publicKey"]
+            except ReleaseError as primary_error:
+                payload = None
+                matched_key = None
+                for legacy_path, legacy_key in legacy_by_channel.get(channel, []):
+                    try:
+                        payload = verify_manifest_file(
+                            path, configs, channel, version, legacy_key,
+                        )
+                        matched_key = legacy_path
+                        break
+                    except ReleaseError:
+                        continue
+                if payload is None:
+                    raise primary_error
             report["manifests"].append({"path": str(path.relative_to(root)),
                                         "channel": channel,
                                         "version": version,
                                         "distribution": distro,
-                                        "releaseVersion": payload["releaseVersion"]})
+                                        "releaseVersion": payload["releaseVersion"],
+                                        "matchedPublicKey": matched_key})
 
     _scan_private_material(root)
     return report
