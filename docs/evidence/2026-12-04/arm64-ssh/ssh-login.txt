@@ -1,0 +1,5 @@
+LOGIN_OK
+uid=0(root) gid=0(root) groups=0(root),3003(android_gid_3003),9997(android_gid_9997),20294(android_gid_20294),50294(android_gid_50294)
+aarch64
+Ubuntu 24.04.4 LTS
+exit=0

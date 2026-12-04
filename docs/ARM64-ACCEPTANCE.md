@@ -1,6 +1,6 @@
 # ARM64 真机验收
 
-**状态：部分执行，仍有 blocker。** 已连接 ARM64 真机：历史 QA 发现与验签、使用经验证缓存的安装与 Guest 命令、APK 升级数据保留有实际记录；手机公网下载中断，App SSH 启动失败，新 QA 仍未发布。追加诊断中，sshd 已绑定 `127.0.0.1` 并加载 host key，但客户端收不到 SSH banner，随后设备从 ADB 离线；真实 SSH 登录、PTY、断线重连未执行。见 [真机补验记录](evidence/2026-12-04/arm64-device-followup.md)。缓存取包、Host/QEMU、客户端单测均不替代完整真机验收。
+**状态：SSH 路径已通过，仍有发布 blocker。** 已连接 ARM64 真机：历史 QA 发现与验签、使用经验证缓存的安装与 Guest 命令、APK 升级数据保留有实际记录。设备解锁/awake 后，生产 `start()` 成功，真实 SSH 登录、PTY、断开重连、App 重启后重连和短时间后台均通过；此前 `sshdStartupFailed` 与锁屏/离线状态强相关。见 [SSH 复测](evidence/2026-12-04/arm64-ssh-success.md)。手机完整公网下载中断、新 Debian QA 未发布、客户端 UI 终端未做 UI 自动化验收。缓存取包、Host/QEMU、客户端单测均不替代完整真机验收。
 
 ## 准备和执行记录
 

@@ -23,7 +23,7 @@
 
 1. 没有全量矩阵成功记录。Ubuntu ARM64 刷新复验、Kali ARM64 包安装和对应源码包仍需通过。Alpine 保留构建，禁公开分发直到许可材料齐全并复核。分发行版发布不会因其他发行版失败而被挡住。
 2. REST dispatch 最初返回 401；用 SSH 对构建 tag 已能真实执行，但无法凭 SSH 配置 GitHub API Secrets、Environment 和保护。公开 API 仍显示无 Environment / Ruleset；没有验证仓库级 Secret 或 Immutable Releases 开关。维护者须按 [SETUP.md](../SETUP.md) 登录并配置，随后优先选 `distribution=debian` 创建新 QA。新 tag 的签名、上传、公网下载、客户端发现及安装尚未验收。
-3. ARM64 真机已在线；需恢复手机到 GitHub 下载端点的网络，并排查 App loopback SSH 启动失败。新 QA 发布后重跑真实公网和客户端链路。x86_64 仍需可用模拟器主机。
+3. ARM64 真机 SSH 已在解锁/awake 状态下通过（启动、真实登录、PTY、断开重连、App 重启、短时间后台）；此前失败与锁屏/离线状态强相关。手机完整公网下载/断点恢复仍需在新 QA 发布后重跑。x86_64 仍需可用模拟器主机。
 4. 新 QA、设备证据和独立 Stable 公钥/Secret 未齐备。晋级 `verify_only=true` 路径尚未实跑，**0 对**已验收新 QA → Stable 哈希；按选定范围应核验 2 对或 6 对。Stable 配置见 [SETUP.md](../SETUP.md)；签名 Channel Index 不是首次 Stable 硬门槛。禁止正式发布 Stable。
 
 ## 2026-12-04 追加轮次（22:00–23:00 UTC）
@@ -89,3 +89,18 @@ Debian 13 的**构建、SBOM、notices、对应源码和合规门已通过真实
 - `scripts/check_github_settings.py`：exit 0，blockers=[]
 
 仍阻断：`rootfs-qa/secrets` 为 0，没有 `ROOTFS_QA_ED25519_PRIVATE_KEY_B64`，也没有匹配既有 QA 公钥的私钥。发布保护已就绪，但 Debian QA Draft 仍不能创建。详见 [配置审计](evidence/2026-12-04/github-settings-and-secret-audit.md) 和 [配置后响应](evidence/2026-12-04/github-settings-after-config.json)。
+
+
+### 2026-12-04 23:49 UTC ARM64 SSH 复测通过
+
+设备 PKG110 / Android 16 / arm64-v8a，隔离 QA 包 `com.nimote.nimotecode.prootqa` versionCode 2071。设备 `isKeyguardShowing=false`、`mWakefulness=Awake`。
+
+- 生产 `start()`：`state.json` 为 `status=running`、`sshPort=22100`；`runtime.log` 记录 `sshd.start`、`ssh.healthCheck`、`running`。
+- 真实 SSH 登录：`LOGIN_OK`，`uid=0(root)`，`aarch64`，`Ubuntu 24.04.4 LTS`。
+- PTY：`/dev/pts/0`、`STDIN_TTY`、`STDOUT_TTY`、`stty size` 为 `40 100`。
+- 断开重连：`SESSION_OPEN` 后终止客户端，重新连接得到 `RECONNECT_OK`。
+- App 进程被杀后重启：force-stop 后无 PRoot/sshd；重启后自动启动，新端口 22193，`RESTART_LOGIN_OK`。
+- 短时间后台 20 秒：`status=running`、进程仍在、`BACKGROUND_OK`。
+- 说明：`EnvironmentUpgradeQaActivity mode=verify` 在 SSH 启动后因未预置升级 fixture 报 `bootstrapFailed`，不是 SSH 启动失败；真实登录使用主机 OpenSSH 连接 App 的 guest sshd，未做 Flutter UI 终端自动化。
+
+因此 SSH 启动 blocker 已解除；发布 blocker 仍是 `rootfs-qa` 缺少既有 QA 签名 Secret，新 Debian QA 仍未创建。证据：[SSH 复测](evidence/2026-12-04/arm64-ssh-success.md) 和 [原始输出](evidence/2026-12-04/arm64-ssh/)。
