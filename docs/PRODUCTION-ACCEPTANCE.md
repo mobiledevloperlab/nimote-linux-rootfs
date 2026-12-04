@@ -88,7 +88,7 @@ Debian 13 的**构建、SBOM、notices、对应源码和合规门已通过真实
 - tag ruleset `28758797`：限制 `qa-rootfs-r*`、`rootfs-r*` 的更新和删除，不限制创建
 - `scripts/check_github_settings.py`：exit 0，blockers=[]
 
-仍阻断：`rootfs-qa/secrets` 为 0，没有 `ROOTFS_QA_ED25519_PRIVATE_KEY_B64`，也没有匹配既有 QA 公钥的私钥。发布保护已就绪，但 Debian QA Draft 仍不能创建。详见 [配置审计](evidence/2026-12-04/github-settings-and-secret-audit.md) 和 [配置后响应](evidence/2026-12-04/github-settings-after-config.json)。
+仍阻断：`rootfs-qa/secrets` 为 0，没有 `ROOTFS_QA_ED25519_PRIVATE_KEY_B64`，也没有匹配既有 QA 公钥的私钥。发布保护已就绪，但 Debian QA Draft 仍不能创建。已搜索 `/workspace/nimotecode`、`/workspace`、本地 Git 历史、悬挂对象和 `/home/dev/.ssh`，未找到匹配私钥；`nimotecode` 中只有 RSA 公开证书、指向不存在 JKS 的 Android 上传签名配置和不匹配的 SSH 私钥。详见 [配置审计](evidence/2026-12-04/github-settings-and-secret-audit.md)、[配置后响应](evidence/2026-12-04/github-settings-after-config.json) 和 [私钥搜索记录](evidence/2026-12-04/qa-key-search.md)。
 
 
 ### 2026-12-04 23:49 UTC ARM64 SSH 复测通过

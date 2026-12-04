@@ -57,6 +57,13 @@ rootfs-production 缺失。
 - 当前环境没有 ROOTFS_QA_ED25519_PRIVATE_KEY_B64，也没有找到与已提交 QA 公钥指纹
   9eb9f82652b3e3847f7c6561999131bb061e013304ec863a4f6eb34b10d3f2de 匹配的既有私钥。
 
+已搜索 /workspace/nimotecode、/workspace、本地 Git 历史、悬挂对象和
+/home/dev/.ssh：没有找到能派生已提交 QA 公钥的私钥。nimotecode 中只有
+android/keys/upload_certificate.pem（RSA 公开证书）、指向不存在的
+/home/ubuntu/qa-tools/nimotecode-test.jks 的 Android 上传签名配置，以及
+不匹配的 SSH 私钥。详见 docs/evidence/2026-12-04/qa-key-search.md。
+本地受保护目录 /home/dev/.nimote-keys（0700）已创建，但只有说明文件，没有密钥。
+
 按 SETUP.md 不得生成新 QA 密钥替代，因此没有触发 create-qa-draft，没有创建
 Debian QA Draft，也没有签名、上传或发布新 QA。Secret 值不可读回，必须由管理员用
 既有离线 QA 私钥配置。

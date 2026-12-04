@@ -44,3 +44,21 @@ Expected locations after the ceremony:
 - A manifest signed with the QA key is invalid for the stable channel and vice
   versa.
 - Key rotation and revocation follow [`../docs/KEY-CEREMONY.md`](../docs/KEY-CEREMONY.md).
+
+## Private key storage (outside Git)
+
+`keys/` is public-key-only. Do not place a private key here or anywhere in the
+repository. The protected local key store created for this workspace is:
+
+```text
+/home/dev/.nimote-keys/   (mode 0700)
+  README.md               (mode 0600, instructions only)
+  qa-ed25519-private.*    (expected only after the authorised holder provides it)
+```
+
+As of 2026-12-04, no private key matching
+`9eb9f82652b3e3847f7c6561999131bb061e013304ec863a4f6eb34b10d3f2de`
+was found in `/workspace/nimotecode`, `/workspace`, the local Git history,
+dangling objects, or `/home/dev/.ssh`. See
+[the search record](../docs/evidence/2026-12-04/qa-key-search.md).
+Do not copy a non-matching key into the store or set the GitHub secret with it.
