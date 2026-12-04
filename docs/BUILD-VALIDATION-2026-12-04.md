@@ -27,27 +27,28 @@ the build-time `runit-helper` executable exclusion in effect.
 
 Compliance evidence was generated from each exact archive. Ubuntu, Debian and
 Kali have complete observed licence-text and verified source-artifact mappings.
-Alpine remains blocked: its packages do not ship licence text in the image and
-22 installed binary packages still map to dynamic APKBUILD source definitions
-that the fail-closed parser cannot prove complete. No licence or source facts
-were fabricated.
+Alpine's source mapping is now complete: the SHA-256-pinned `v3.22.8` aports
+archive supplies every APKBUILD and local patch, while checksum-listed external
+artifacts come from Alpine's versioned distfiles mirror. This covers dynamic
+APKBUILD source definitions without executing upstream shell code. Alpine
+remains blocked only because its packages do not ship licence text in the image.
+No licence or source facts were fabricated.
 
-The Ubuntu, Debian and Kali corresponding-source bundles were downloaded and
-verified locally:
+All four corresponding-source bundles were downloaded and verified locally:
 
 | Distribution | Entries | Bundle bytes | Bundle SHA-256 |
 | --- | ---: | ---: | --- |
 | Ubuntu | 276 | 335,058,071 | `a20793c767c68e12c6b322342c9803647e7aadfbe766c1edd39267687650634e` |
 | Debian | 415 | 463,712,871 | `7e18b5149c00e9c4fa891b33d0d57a7a9b1b787a36b5d6c84e06494a54f88566` |
 | Kali | 386 | 488,833,141 | `f32728b927fd3d7e8fe56082ff00f40fc5e72a31879dff9f3c4f74e01d067554` |
+| Alpine | 85 | 135,217,629 | `0f8c7b61e7e81b8c9670e221900a9f8b28fd6116102f8afd19ab6c3703df3599` |
 
-Each delivery record, bundle SHA-256 and tar member count was checked. Alpine
-cannot produce a complete bundle until its blockers are resolved.
+Each delivery record, bundle SHA-256 and tar member count was checked.
 
 Remaining production gates:
 
 - Run the matrix in GitHub Actions with the committed workflow pins.
-- Complete Alpine licence/source compliance.
+- Complete Alpine licence-text compliance.
 - Provision the independent stable key and required GitHub settings.
 - Perform QA acceptance and ARM64 real-device install/start/SSH/update/rollback tests.
 - Exercise Stable promotion without rebuilding and compare every QA archive hash.

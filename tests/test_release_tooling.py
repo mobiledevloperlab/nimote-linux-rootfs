@@ -39,6 +39,7 @@ from scripts.rootfs_release.manifest import (
 )
 from scripts.rootfs_release.remote import select_release
 from scripts.rootfs_release.sources import (
+    alpine_apkbuild_sources,
     bundle as build_source_bundle,
     collect_entries,
     parse_apkbuild,
@@ -379,6 +380,36 @@ class SourceBundleTests(unittest.TestCase):
 
 
 class ApkbuildTests(unittest.TestCase):
+    def test_pinned_aports_archive_covers_dynamic_and_local_sources(self) -> None:
+        digest = "a" * 128
+        local_digest = "b" * 128
+        apkbuild = (
+            "pkgname=example\npkgver=1.0\n"
+            'source="$dynamic local.patch"\n'
+            f'sha512sums="{digest}  example-1.0.tar.gz\n'
+            f'    {local_digest}  local.patch"\n'
+        ).encode()
+        with tempfile.TemporaryDirectory() as temp:
+            archive_path = Path(temp) / "aports.tar.gz"
+            make_tar(archive_path, {
+                "aports-test/main/example/APKBUILD": apkbuild,
+                "aports-test/main/example/local.patch": b"patch",
+            })
+            data = archive_path.read_bytes()
+            archive = {
+                "url": "https://example.org/aports.tar.gz",
+                "sha256": __import__("hashlib").sha256(data).hexdigest(),
+                "size": len(data),
+                "root": "aports-test",
+            }
+            packages = [{"sourcePackage": "example", "sourceVersion": "1.0"}]
+            with patch("scripts.rootfs_release.sources._request", return_value=data):
+                entries = alpine_apkbuild_sources(
+                    packages, archive, "https://distfiles.example/v1")
+        self.assertEqual([entry["filename"] for entry in entries],
+                         ["aports.tar.gz", "example-1.0.tar.gz"])
+        self.assertEqual(entries[1]["sha512"], digest)
+
     def test_simple_apkbuild_parser(self) -> None:
         text = (
             "pkgname=busybox\n"

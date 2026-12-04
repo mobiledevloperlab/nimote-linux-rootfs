@@ -19,6 +19,9 @@ Rules:
 - Kali uses `kali-rolling` because the pinned LXC base is newer than
   `kali-last-snapshot`; its `InRelease` SHA-256 is pinned, so repository drift
   fails closed and requires a reviewed pin update.
+- Alpine source mapping uses a size/SHA-256-pinned aports archive for APKBUILDs
+  and local patches, plus the versioned Alpine distfiles mirror for every
+  SHA-512-listed external artifact. APKBUILD shell code is never executed.
 - Changing a key path or fingerprint is a key-rotation event; follow
   `../docs/KEY-CEREMONY.md`.
 - `python3 -m scripts.rootfs_release check-repo` validates the schema, the 4×2

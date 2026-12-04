@@ -149,7 +149,14 @@
             "https://dl-cdn.alpinelinux.org/alpine/v3.22/main",
             "https://dl-cdn.alpinelinux.org/alpine/v3.22/community"
           ],
-          "aportsTag": "v3.22.8"
+          "aportsTag": "v3.22.8",
+          "aportsArchive": {
+            "url": "https://gitlab.alpinelinux.org/alpine/aports/-/archive/v3.22.8/aports-v3.22.8.tar.gz",
+            "sha256": "36bc2ed3cefc6f74fefa956a75917dc09298609dabb4f2857a3265b817a06189",
+            "size": 13962934,
+            "root": "aports-v3.22.8"
+          },
+          "distfilesBase": "https://distfiles.alpinelinux.org/distfiles/v3.22"
         }
       }
     },

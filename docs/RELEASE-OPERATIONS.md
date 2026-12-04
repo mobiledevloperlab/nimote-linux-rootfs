@@ -23,7 +23,9 @@ All upstream inputs are in [`../config/distributions.json`](../config/distributi
 - `upstream.base.<arch>.url` and `sha256` — immutable base archive.
 - `upstream.apt.snapshotBase` and suites — Debian dated snapshots; Ubuntu archive/ports/security endpoints with every signed `InRelease` pinned by suite because `snapshot.ubuntu.com` is not operationally reliable.
 - `upstream.apt.releaseSha256` — Kali `kali-rolling` `InRelease` SHA-256 pin.
-- `upstream.apk.repositories` and `aportsTag` — Alpine package/aports pin.
+- `upstream.apk.repositories`, `aportsTag`, `aportsArchive`, and
+  `distfilesBase` — Alpine package, build-recipe, local-patch, and external
+  source pins. The aports archive is size/SHA-256 verified before use.
 - `rootfsVersionTemplate` — identity embedded in the signed manifest.
 
 A pin change is a reviewed pull request. Do not point at `latest`, `current`, a

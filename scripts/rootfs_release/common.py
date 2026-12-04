@@ -248,6 +248,16 @@ def validate_configs(distributions: dict, channels: dict) -> None:
             for repo in apk["repositories"]:
                 require(is_https(repo), f"{distro} apk repository must be HTTPS")
             require(bool(apk.get("aportsTag")), f"{distro} aports tag is required")
+            archive = apk.get("aportsArchive") or {}
+            require(is_https(archive.get("url", "")),
+                    f"{distro} aports archive URL must be HTTPS")
+            ensure_hex64(archive.get("sha256", ""),
+                         f"{distro} aports archive SHA-256")
+            require(isinstance(archive.get("size"), int) and archive["size"] > 0,
+                    f"{distro} aports archive size is invalid")
+            require(bool(archive.get("root")), f"{distro} aports archive root is required")
+            require(is_https(apk.get("distfilesBase", "")),
+                    f"{distro} distfiles base must be HTTPS")
 
     for channel, spec in channels.get("channels", {}).items():
         require(channel in CHANNELS, f"unsupported channel: {channel}")
@@ -298,6 +308,10 @@ def allowed_download_hosts(config: dict, repository: str | None = None) -> tuple
         if apk:
             for repo in apk["repositories"]:
                 hosts.add(url_host(repo))
+            if apk.get("aportsArchive"):
+                hosts.add(url_host(apk["aportsArchive"]["url"]))
+            if apk.get("distfilesBase"):
+                hosts.add(url_host(apk["distfilesBase"]))
     if repository:
         hosts.add("github.com")
     return tuple(sorted(host for host in hosts if host))

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 import gzip
+import hashlib
 import io
 import json
 import os
@@ -16,6 +17,7 @@ import re
 import tarfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -238,8 +240,42 @@ def parse_apkbuild(text: str, repository: str, origin: str,
     return result
 
 
-def alpine_apkbuild_sources(packages: list[dict[str, str]], tag: str,
-                            repositories: tuple[str, ...] = ("main", "community")) -> list[dict[str, Any]]:
+def alpine_apkbuild_sources(
+        packages: list[dict[str, str]], archive: dict[str, Any],
+        distfiles_base: str,
+        repositories: tuple[str, ...] = ("main", "community")) -> list[dict[str, Any]]:
+    """Resolve Alpine source from a pinned aports archive and distfiles mirror.
+
+    The archive supplies every APKBUILD and local patch. Alpine's distfiles
+    mirror supplies checksum-listed external artifacts, including sources added
+    dynamically by shell loops. This avoids executing upstream APKBUILD code.
+    """
+    archive_data = _request(archive["url"], timeout=300)
+    require(len(archive_data) == int(archive["size"]),
+            "aports archive size mismatch")
+    require(hashlib.sha256(archive_data).hexdigest() == archive["sha256"],
+            "aports archive SHA-256 mismatch")
+    root = archive["root"].strip("/")
+    members: dict[str, bytes] = {}
+    with tarfile.open(fileobj=io.BytesIO(archive_data), mode="r:gz") as tar:
+        names = {member.name for member in tar.getmembers()}
+        for repository in repositories:
+            prefix = f"{root}/{repository}/"
+            for member in tar.getmembers():
+                if not member.isfile() or not member.name.startswith(prefix):
+                    continue
+                if not member.name.endswith("/APKBUILD"):
+                    continue
+                stream = tar.extractfile(member)
+                if stream is not None:
+                    members[member.name] = stream.read()
+
+    archive_entry = {
+        "url": archive["url"],
+        "filename": Path(urllib.parse.urlparse(archive["url"]).path).name,
+        "size": int(archive["size"]),
+        "sha256": archive["sha256"],
+    }
     result: list[dict[str, Any]] = []
     seen = set()
     for package in packages:
@@ -248,31 +284,48 @@ def alpine_apkbuild_sources(packages: list[dict[str, str]], tag: str,
         if not origin or origin in seen:
             continue
         seen.add(origin)
-        found = None
-        for repository in repositories:
-            url = (f"https://gitlab.alpinelinux.org/alpine/aports/-/raw/"
-                   f"{tag}/{repository}/{origin}/APKBUILD")
-            try:
-                text = _request(url).decode("utf-8", "replace")
-                found = parse_apkbuild(text, repository, origin, tag)
-                if found:
-                    break
-            except ReleaseError:
-                continue
-        if found:
-            for entry in found:
-                entry["sourcePackage"] = origin
-                entry["sourceVersion"] = version or ""
-                result.append(entry)
+        repository = ""
+        text = ""
+        for candidate in repositories:
+            path = f"{root}/{candidate}/{origin}/APKBUILD"
+            if path in members:
+                repository = candidate
+                text = members[path].decode("utf-8", "replace")
+                break
+        if not text:
+            continue
+        package_entries = [dict(archive_entry)]
+        sums_match = re.search(r"^sha512sums=(['\"])(.*?)\1\s*$", text,
+                               re.MULTILINE | re.DOTALL)
+        if sums_match:
+            sums = sums_match.group(2).split()
+            for index in range(0, len(sums) - 1, 2):
+                digest, filename = sums[index:index + 2]
+                if not re.fullmatch(r"[0-9a-f]{128}", digest):
+                    continue
+                local_path = f"{root}/{repository}/{origin}/{filename}"
+                if local_path in names:
+                    continue
+                package_entries.append({
+                    "url": f"{distfiles_base.rstrip('/')}/{urllib.parse.quote(filename)}",
+                    "filename": filename,
+                    "size": None,
+                    "sha512": digest,
+                })
+        for entry in package_entries:
+            entry["sourcePackage"] = origin
+            entry["sourceVersion"] = version or ""
+            result.append(entry)
     return result
 
 
 def enrich_alpine_manifest(source_manifest_path: Path, packages_path: Path,
-                           tag: str) -> dict:
+                           archive: dict[str, Any], distfiles_base: str) -> dict:
     """Attach resolved aports source entries to an Alpine source manifest."""
     source = load_json(source_manifest_path)
     packages = load_json(packages_path).get("packages", [])
-    entries = alpine_apkbuild_sources(packages, tag)
+    entries = alpine_apkbuild_sources(
+        packages, archive, distfiles_base)
     by_origin: dict[str, list[dict[str, Any]]] = {}
     for entry in entries:
         by_origin.setdefault(entry.pop("sourcePackage", ""), []).append(entry)

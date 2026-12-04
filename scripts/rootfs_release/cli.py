@@ -226,8 +226,12 @@ def cmd_build_inventory_from_manifests(args) -> int:
 
 
 def cmd_enrich_alpine(args) -> int:
+    config = _config(args)
+    apk = config["distributions"]["alpine"]["upstream"]["apk"]
+    require(args.tag == apk["aportsTag"], "Alpine aports tag does not match config")
     source = enrich_alpine_manifest(
-        Path(args.source_manifest), Path(args.packages), args.tag)
+        Path(args.source_manifest), Path(args.packages),
+        apk["aportsArchive"], apk["distfilesBase"])
     print(json.dumps({
         "sourceDelivery": source.get("sourceDelivery"),
         "unresolved": len(source.get("unresolvedPackages", [])),
