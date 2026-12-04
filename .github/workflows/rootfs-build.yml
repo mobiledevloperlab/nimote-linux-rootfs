@@ -91,7 +91,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    runs-on: ubuntu-latest
+    # Native Kali ARM64 avoids current openssh-server postinst aborts under QEMU.
+    runs-on: ${{ matrix.distro == 'kali' && matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v6
@@ -124,8 +125,8 @@ jobs:
           qemu="$RUNNER_TEMP/qemu-8/usr/bin/qemu-aarch64-static"
           echo "c01b8a0b2233ebe3b506f3275bf6c8c74f16c11e59d84cda69456eac1d37c87a  $qemu" | sha256sum -c -
           echo "QEMU_AARCH64=$qemu" >> "$GITHUB_ENV"
-      - name: Install pinned QEMU 10 for Debian and Kali arm64
-        if: matrix.arch == 'arm64' && (matrix.distro == 'debian' || matrix.distro == 'kali')
+      - name: Install pinned QEMU 10 for Debian arm64
+        if: matrix.arch == 'arm64' && matrix.distro == 'debian'
         run: |
           curl -fsSL -o "$RUNNER_TEMP/qemu-user-10.deb" \
             https://deb.debian.org/debian/pool/main/q/qemu/qemu-user_10.0.13+ds-0+deb13u1_amd64.deb

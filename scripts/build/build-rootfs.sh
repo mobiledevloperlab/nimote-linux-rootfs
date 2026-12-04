@@ -70,7 +70,7 @@ fi
 
 PROOT="${PROOT:-$(command -v proot || true)}"
 [[ -n "$PROOT" ]] || { echo "proot is required (set PROOT=/path/to/proot)" >&2; exit 127; }
-if [[ "$ARCH" == "arm64" ]]; then
+if [[ "$ARCH" == "arm64" && "$(uname -m)" != "aarch64" ]]; then
     QEMU="${QEMU_AARCH64:-$(command -v qemu-aarch64-static || true)}"
     [[ -n "$QEMU" ]] || { echo "qemu-aarch64-static is required for arm64" >&2; exit 127; }
 else
