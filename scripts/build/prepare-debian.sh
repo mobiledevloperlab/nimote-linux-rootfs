@@ -46,6 +46,7 @@ chmod 666 /var/lib/ucf/hashfile /var/lib/ucf/registry
 # emulation on native ARM64 even when the state file is 0666. The write below
 # is still subject to normal permissions; bypass only this build-time check.
 sed -i 's/\[ ! -w "\$statedir\/hashfile" \]/false/' /usr/bin/ucf
+sed -i 's/\[ ! -w "\$statedir\/registry" \]/false/' /usr/bin/ucfr
 apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
     bash coreutils apt dpkg openssh-server openssh-client git openssl
 
