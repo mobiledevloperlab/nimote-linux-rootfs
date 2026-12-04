@@ -56,12 +56,13 @@ def _scan_private_material(directory: Path) -> None:
                 fail(f"private key material found in release output: {path.name}")
 
 
-def verify_inventory(inventory_path: Path, assets_dir: Path | None = None) -> dict:
+def verify_inventory(inventory_path: Path, assets_dir: Path | None = None,
+                     distributions: tuple[str, ...] = DISTRIBUTIONS) -> dict:
     inventory = load_json(inventory_path)
     require(inventory.get("schemaVersion") in (1, 2),
             "unsupported inventory schemaVersion")
     assets = inventory.get("assets", [])
-    expected = {(distro, arch) for distro in DISTRIBUTIONS for arch in ARCHITECTURES}
+    expected = {(distro, arch) for distro in distributions for arch in ARCHITECTURES}
     actual = {(item.get("distribution"), item.get("architecture")) for item in assets}
     require(actual == expected and len(assets) == len(expected),
             f"inventory matrix mismatch: {sorted(actual)}")
@@ -102,7 +103,8 @@ def verify_release(directory: Path, config: dict, channel: str, version: str,
     expected: set[str] = {"SHA256SUMS", "release-notes.md", "inventory.json"}
     if require_channel_index:
         expected.add(f"channel-index-{channel}.json")
-    for distro in DISTRIBUTIONS:
+    distros = tuple(config["distributions"])
+    for distro in distros:
         expected.add(manifest_asset_name(distro))
         for architecture in ARCHITECTURES:
             expected.add(archive_name(config, distro, architecture))
@@ -114,8 +116,20 @@ def verify_release(directory: Path, config: dict, channel: str, version: str,
         if require_source_bundles:
             expected.add(f"SOURCE-BUNDLE-{distro}.tar.gz")
             expected.add(f"source-delivery-{distro}.json")
+    archive_files = {archive_name(config, distro, arch)
+                     for distro in distros for arch in ARCHITECTURES}
+    require({p.name for p in directory.glob("*.tgz")} == archive_files,
+            "release archive scope mismatch")
+    require({p.name for p in directory.glob("manifest-*.json")} ==
+            {manifest_asset_name(distro) for distro in distros},
+            "release manifest scope mismatch")
     missing = sorted(name for name in expected if not (directory / name).is_file())
     require(not missing, f"release is missing required files: {', '.join(missing)}")
+    if require_compliance:
+        allowed = expected | {"LICENSE", "NOTICE", "COMPLIANCE.md",
+                              f"{channel}-ed25519-public.b64", f"channel-index-{channel}.json"}
+        extra = {path.name for path in directory.iterdir()} - allowed
+        require(not extra, f"unexpected assets in scoped release: {sorted(extra)}")
 
     checksums = read_sha256sums(directory / "SHA256SUMS")
     require((expected - {"SHA256SUMS"}).issubset(set(checksums)),
@@ -123,9 +137,9 @@ def verify_release(directory: Path, config: dict, channel: str, version: str,
     for name, digest in checksums.items():
         require(sha256_file(directory / name) == digest, f"SHA256SUMS mismatch: {name}")
 
-    verify_inventory(directory / "inventory.json", directory)
+    verify_inventory(directory / "inventory.json", directory, distros)
     if require_source_bundles:
-        for distro in DISTRIBUTIONS:
+        for distro in distros:
             record = load_json(directory / f"source-delivery-{distro}.json")
             bundle = record.get("bundle", {})
             require(bundle.get("filename") == f"SOURCE-BUNDLE-{distro}.tar.gz",
@@ -137,7 +151,7 @@ def verify_release(directory: Path, config: dict, channel: str, version: str,
                     (directory / f"SOURCE-BUNDLE-{distro}.tar.gz").stat().st_size,
                     f"{distro} source delivery size mismatch")
     payloads = {}
-    for distro in DISTRIBUTIONS:
+    for distro in distros:
         payload = verify_manifest_file(
             directory / manifest_asset_name(distro), config, channel, version,
             public_key, archive_dir=directory, repository=repository,
@@ -150,7 +164,7 @@ def verify_release(directory: Path, config: dict, channel: str, version: str,
         verify_index(directory / f"channel-index-{channel}.json", config,
                      channel, version, tag, public_key, release_dir=directory)
 
-    for distro in DISTRIBUTIONS:
+    for distro in distros:
         for architecture in ARCHITECTURES:
             summary = load_json(directory / f"compliance-{distro}-{architecture}.json")
             require(summary.get("distribution") == distro, "compliance distro mismatch")

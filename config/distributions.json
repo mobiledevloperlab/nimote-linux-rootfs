@@ -74,8 +74,8 @@
           ],
           "releaseSha256BySuite": {
             "noble": "cdb2f31d809f589719a53c6ad15f255b27569c4059542ada282aaa21b8e164b0",
-            "noble-updates": "482167f0189225ec0619e5d3cc8d931278321c7babcfe4c592df52ffc357e3b5",
-            "noble-security": "53e09a0dfc55270fcac09ed24215db99bf193be960175ddd4cf2293fc39d7032"
+            "noble-updates": "de8b72d860ce8f5c279cdc3374c715eff5a62878ca6b9c9d8026f5ddffff8ec4",
+            "noble-security": "364c94ec15e0837aec7f6e99fe823b2d3e7c6852679ad44c70f49fba34d7b8ef"
           },
           "components": [
             "main",
@@ -197,7 +197,7 @@
           }
         },
         "apt": {
-          "snapshotBase": "https://http.kali.org/kali",
+          "snapshotBase": "https://kali.download/kali",
           "securitySnapshotBase": "",
           "suites": [
             "kali-rolling"
@@ -207,7 +207,7 @@
             "main"
           ],
           "keyring": "/usr/share/keyrings/kali-archive-keyring.gpg",
-          "releaseSha256": "a4b61b0f8e4f37cbe536096da41f81be5bdedfce3217ffa7420fe782571ae84e"
+          "releaseSha256": "30b4e982ebe0cab5393125c6493cf8fc449ca4478e125540193baa972fd4fdee"
         }
       }
     }

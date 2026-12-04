@@ -7,7 +7,6 @@ from pathlib import Path
 
 from .common import (
     ARCHITECTURES,
-    DISTRIBUTIONS,
     archive_name,
     iso_utc,
     load_json,
@@ -22,8 +21,7 @@ def build_inventory_from_payloads(release_dir: Path, config: dict,
                                   payloads: dict) -> dict:
     release_dir = Path(release_dir)
     assets = []
-    for distro in DISTRIBUTIONS:
-        spec = config["distributions"][distro]
+    for distro, spec in config["distributions"].items():
         for architecture in ARCHITECTURES:
             archive = release_dir / archive_name(config, distro, architecture)
             item = payloads[distro]["architectures"][architecture]
@@ -61,8 +59,7 @@ def build_inventory(release_dir: Path, metadata_dir: Path, config: dict,
     release_dir = Path(release_dir)
     metadata_dir = Path(metadata_dir)
     assets = []
-    for distro in DISTRIBUTIONS:
-        spec = config["distributions"][distro]
+    for distro, spec in config["distributions"].items():
         for architecture in ARCHITECTURES:
             archive = release_dir / archive_name(config, distro, architecture)
             metadata_path = metadata_dir / f"{distro}-{architecture}.json"

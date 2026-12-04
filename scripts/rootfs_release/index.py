@@ -13,7 +13,6 @@ from pathlib import Path
 
 from .common import (
     ARCHITECTURES,
-    DISTRIBUTIONS,
     canonical,
     ensure_hex64,
     fail,
@@ -28,10 +27,10 @@ from .common import (
 from .manifest import envelope_for, verify_envelope
 
 
-def _compliance_status(release_dir: Path) -> tuple[str, list[str]]:
+def _compliance_status(release_dir: Path, config: dict) -> tuple[str, list[str]]:
     blockers: list[str] = []
     statuses = []
-    for distro in DISTRIBUTIONS:
+    for distro in config["distributions"]:
         for architecture in ARCHITECTURES:
             path = release_dir / f"compliance-{distro}-{architecture}.json"
             if not path.is_file():
@@ -50,7 +49,7 @@ def build_index(config: dict, channel: str, version: str, tag: str,
                 prerelease: bool) -> dict:
     release_dir = Path(release_dir)
     require(tag == tag_for(channel, version), "channel index tag does not match version")
-    overall, blockers = _compliance_status(release_dir)
+    overall, blockers = _compliance_status(release_dir, config)
     payload = {
         "schemaVersion": 1,
         "channel": channel,
@@ -61,7 +60,7 @@ def build_index(config: dict, channel: str, version: str, tag: str,
         "compliance": {"overall": overall, "blockers": blockers},
         "distributions": {},
     }
-    for distro in DISTRIBUTIONS:
+    for distro in config["distributions"]:
         distro_payload = payloads[distro]
         manifest_path = release_dir / manifest_asset_name(distro)
         require(manifest_path.is_file(), f"missing manifest: {manifest_path}")
@@ -95,9 +94,9 @@ def verify_index(path: Path, config: dict, channel: str, version: str,
     require(payload.get("tag") == tag, "channel index tag mismatch")
     require(payload.get("prerelease") == (channel == "qa"),
             "channel index prerelease flag mismatch")
-    require(set(payload.get("distributions", {})) == set(DISTRIBUTIONS),
+    require(set(payload.get("distributions", {})) == set(config["distributions"]),
             "channel index distribution matrix mismatch")
-    for distro in DISTRIBUTIONS:
+    for distro in config["distributions"]:
         entry = payload["distributions"][distro]
         require(set(entry.get("architectures", {})) == set(ARCHITECTURES),
                 f"channel index {distro} architecture matrix mismatch")

@@ -13,7 +13,6 @@ from typing import Any
 
 from .common import (
     ARCHITECTURES,
-    DISTRIBUTIONS,
     ReleaseError,
     archive_name,
     fail,
@@ -112,7 +111,7 @@ def verify_remote(repository: str, channel: str, public_key_path: Path,
     releases = json.loads(_request(api, token))
     require(isinstance(releases, list), "GitHub releases response is not a list")
     selected = {}
-    for distro in DISTRIBUTIONS:
+    for distro in config["distributions"]:
         release = select_release(releases, channel, distro, config)
         require(release is not None, f"no published {channel} release contains {distro}")
         selected[distro] = release
@@ -136,7 +135,7 @@ def verify_remote(repository: str, channel: str, public_key_path: Path,
         temp_dir = Path(temp)
         payloads = {}
         verified_files = {}
-        for distro in DISTRIBUTIONS:
+        for distro in config["distributions"]:
             release = selected[distro]
             assets = {item.get("name"): item for item in release.get("assets", [])}
             manifest_name = f"manifest-{distro}.json"
@@ -200,7 +199,7 @@ def verify_remote(repository: str, channel: str, public_key_path: Path,
             verified_files[index_name] = sha256_file(index_path)
             index = verify_index(index_path, config, channel, version, tag,
                                  public_key, release_dir=None)
-            for distro in DISTRIBUTIONS:
+            for distro in config["distributions"]:
                 entry = index["distributions"][distro]
                 manifest_path = temp_dir / f"manifest-{distro}.json"
                 require(entry.get("manifestSha256") == sha256_file(manifest_path),

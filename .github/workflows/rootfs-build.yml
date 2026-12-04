@@ -20,6 +20,10 @@ on:
       source_commit:
         required: true
         type: string
+      distros:
+        description: Comma-separated build scope; empty builds all four
+        type: string
+        default: ''
     outputs:
       version:
         description: Normalized release version
@@ -39,6 +43,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
+      source_matrix: ${{ steps.plan.outputs.source_matrix }}
       version: ${{ steps.plan.outputs.version }}
       tag: ${{ steps.plan.outputs.tag }}
       epoch: ${{ steps.plan.outputs.epoch }}
@@ -56,16 +61,20 @@ jobs:
         env:
           CHANNEL: ${{ inputs.channel || 'qa' }}
           VERSION: ${{ inputs.release_version }}
+          DISTROS: ${{ inputs.distros }}
         run: |
           VERSION="${VERSION:-${GITHUB_REF_NAME#ci-rootfs-}}"
+          scope=()
+          if [[ -n "$DISTROS" ]]; then scope=(--distros "$DISTROS"); fi
           python3 -m scripts.rootfs_release check-repo >/dev/null
-          python3 -m scripts.rootfs_release build-plan \
+          python3 -m scripts.rootfs_release "${scope[@]}" build-plan \
             --channel "$CHANNEL" --version "$VERSION" > build-plan.json
           epoch="$(git show -s --format=%ct HEAD)"
           {
             echo "matrix<<EOF"
             python3 -c 'import json; from pathlib import Path; print(json.dumps({"include": json.loads(Path("build-plan.json").read_text())["include"]}))'
             echo "EOF"
+            echo "source_matrix=$(python3 -c 'import json; from pathlib import Path; print(json.dumps({"distro": sorted({x["distro"] for x in json.loads(Path("build-plan.json").read_text())["include"]})}))')"
             echo "version=$(python3 -c 'import json; from pathlib import Path; print(json.loads(Path("build-plan.json").read_text())["version"])')"
             echo "tag=$(python3 -c 'import json; from pathlib import Path; print(json.loads(Path("build-plan.json").read_text())["tag"])')"
             echo "epoch=$epoch"
@@ -99,17 +108,16 @@ jobs:
           make -C "$RUNNER_TEMP/proot-5.4.0/src" -j"$(nproc)" proot
           echo "PROOT=$RUNNER_TEMP/proot-5.4.0/src/proot" >> "$GITHUB_ENV"
       - name: Install pinned QEMU 8.2 for arm64 builds
-        if: matrix.arch == 'arm64'
-        env:
-          QEMU_USER_STATIC_VERSION: "1:8.2.2+ds-0ubuntu1.18"
-          QEMU_AARCH64_SHA256: "e4f8d99e9ff69c3cefffab71cee358ce2af1ecba1282d04c3eeb44ef76f5a71e"
+        if: matrix.arch == 'arm64' && matrix.distro != 'kali'
         run: |
-          sudo apt-get install -y --no-install-recommends \
-            "qemu-user-static=$QEMU_USER_STATIC_VERSION"
-          test "$(qemu-aarch64-static --version | head -n1)" = \
-            "qemu-aarch64 version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.18)"
-          echo "$QEMU_AARCH64_SHA256  $(command -v qemu-aarch64-static)" | sha256sum -c -
-          echo "QEMU_AARCH64=$(command -v qemu-aarch64-static)" >> "$GITHUB_ENV"
+          pkg="$RUNNER_TEMP/qemu-user-static.deb"
+          curl -fsSL --retry 3 -o "$pkg" \
+            https://archive.ubuntu.com/ubuntu/pool/universe/q/qemu/qemu-user-static_8.2.2+ds-0ubuntu1.20_amd64.deb
+          echo "e94a0792dcb65442162635e5c59edde797de30e883e3b6f41927cb9fcdd1dcb2  $pkg" | sha256sum -c -
+          dpkg-deb -x "$pkg" "$RUNNER_TEMP/qemu-8"
+          qemu="$RUNNER_TEMP/qemu-8/usr/bin/qemu-aarch64-static"
+          echo "c01b8a0b2233ebe3b506f3275bf6c8c74f16c11e59d84cda69456eac1d37c87a  $qemu" | sha256sum -c -
+          echo "QEMU_AARCH64=$qemu" >> "$GITHUB_ENV"
       - name: Install pinned QEMU 10 for Kali arm64
         if: matrix.distro == 'kali' && matrix.arch == 'arm64'
         run: |
@@ -126,7 +134,9 @@ jobs:
       - name: Build ${{ matrix.distro }}/${{ matrix.arch }}
         env:
           SOURCE_DATE_EPOCH: ${{ needs.plan.outputs.epoch }}
+        shell: bash
         run: |
+          set +e
           bash scripts/build/build-rootfs.sh \
             --distro "${{ matrix.distro }}" \
             --arch "${{ matrix.arch }}" \
@@ -136,7 +146,12 @@ jobs:
             --base-sha256 "${{ matrix.base_sha256 }}" \
             --rootfs-version "${{ matrix.rootfs_version }}" \
             --output "out/archive" \
-            --work "work/${{ matrix.distro }}-${{ matrix.arch }}"
+            --work "work/${{ matrix.distro }}-${{ matrix.arch }}" 2>&1 | tee rootfs-build.log
+          rc=${PIPESTATUS[0]}
+          if (( rc != 0 )); then
+            while IFS= read -r line; do printf '::error::%s\n' "${line//%/%25}"; done < <(tail -n 12 rootfs-build.log)
+          fi
+          exit "$rc"
       - name: Generate notices, SBOM and source mapping
         env:
           SOURCE_DATE_EPOCH: ${{ needs.plan.outputs.epoch }}
@@ -150,10 +165,14 @@ jobs:
       - name: Resolve Alpine aports source mapping
         if: matrix.aports_tag != ''
         run: |
-          python3 -m scripts.rootfs_release enrich-alpine \
+          if ! result="$(python3 -m scripts.rootfs_release enrich-alpine \
             --source-manifest "out/evidence/source-manifest-${{ matrix.distro }}-${{ matrix.arch }}.json" \
             --packages "out/evidence/packages-${{ matrix.distro }}-${{ matrix.arch }}.json" \
-            --tag "${{ matrix.aports_tag }}"
+            --tag "${{ matrix.aports_tag }}" 2>&1)"; then
+            printf '::error::%s\n' "${result//%/%25}"
+            exit 1
+          fi
+          printf '%s\n' "$result"
       - name: Upload archive
         # Actions artifacts in a public repo can distribute package binaries too.
         if: matrix.distro != 'alpine'
@@ -172,11 +191,10 @@ jobs:
           path: out/evidence/
 
   sources:
-    needs: build
+    needs: [plan, build]
     strategy:
       fail-fast: false
-      matrix:
-        distro: [ubuntu, debian, alpine, kali]
+      matrix: ${{ fromJSON(needs.plan.outputs.source_matrix) }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:

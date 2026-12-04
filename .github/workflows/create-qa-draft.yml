@@ -14,6 +14,11 @@ on:
         description: Commit to build (defaults to the dispatched revision)
         required: false
         type: string
+      distribution:
+        description: Publication scope; Alpine is build-only pending review
+        type: choice
+        options: [core, ubuntu, debian, kali]
+        default: core
       min_app_version_code:
         description: Minimum NimoteCode versionCode
         required: true
@@ -40,6 +45,7 @@ jobs:
       release_version: ${{ inputs.release_version || github.ref_name }}
       channel: qa
       source_commit: ${{ inputs.source_commit || github.sha }}
+      distros: ${{ (inputs.distribution == 'core' && 'ubuntu,debian,kali') || inputs.distribution || 'ubuntu,debian,kali' }}
   publish:
     needs: build
     if: github.event_name == 'push' || inputs.confirm == 'BUILD_QA'
@@ -49,6 +55,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ needs.build.outputs.tag }}
       VERSION: ${{ needs.build.outputs.version }}
+      DISTROS: ${{ (inputs.distribution == 'core' && 'ubuntu,debian,kali') || inputs.distribution || 'ubuntu,debian,kali' }}
       MIN_APP_VERSION_CODE: ${{ inputs.min_app_version_code || '70' }}
     steps:
       - uses: actions/checkout@v6
@@ -100,8 +107,9 @@ jobs:
           cp dist/archives/*.tgz dist/release/
           cp dist/evidence/* dist/sources/* dist/release/
           cp keys/qa-ed25519-public.b64 LICENSE NOTICE docs/COMPLIANCE.md dist/release/
+          case "$DISTROS" in ubuntu|debian|kali|ubuntu,debian,kali) ;; *) exit 2 ;; esac
           issued_at="$(date -u +%s)"
-          python3 -m scripts.rootfs_release build-manifests \
+          python3 -m scripts.rootfs_release --distros "$DISTROS" build-manifests \
             --channel qa --version "$VERSION" --issued-at "$issued_at" \
             --base-url "https://github.com/${{ github.repository }}/releases/download/$TAG" \
             --min-app-version-code "$MIN_APP_VERSION_CODE" \
@@ -109,25 +117,25 @@ jobs:
             --archive-dir dist/archives \
             --output-dir dist/release \
             --private-key "$RUNNER_TEMP/qa.key"
-          python3 -m scripts.rootfs_release build-inventory \
+          python3 -m scripts.rootfs_release --distros "$DISTROS" build-inventory \
             --release-dir dist/release --metadata-dir dist/archives/metadata \
             --channel qa --version "$VERSION"
-          python3 -m scripts.rootfs_release build-channel-index \
+          python3 -m scripts.rootfs_release --distros "$DISTROS" build-channel-index \
             --release-dir dist/release --channel qa --version "$VERSION" \
             --tag "$TAG" --public-key keys/qa-ed25519-public.b64 \
             --private-key "$RUNNER_TEMP/qa.key"
-          python3 -m scripts.rootfs_release render-notes \
+          python3 -m scripts.rootfs_release --distros "$DISTROS" render-notes \
             --channel qa --version "$VERSION" \
             --compliance-dir dist/release --output dist/release/release-notes.md
           sums_file="$(mktemp)"
           (cd dist/release && find . -maxdepth 1 -type f ! -name SHA256SUMS -printf '%f\0' \
             | sort -z | xargs -0 sha256sum) > "$sums_file"
           mv "$sums_file" dist/release/SHA256SUMS
-          python3 -m scripts.rootfs_release verify-release \
+          python3 -m scripts.rootfs_release --distros "$DISTROS" verify-release \
             --dir dist/release --channel qa --version "$VERSION" \
             --public-key keys/qa-ed25519-public.b64 \
             --repository "${{ github.repository }}" \
-            --require-channel-index --require-source-bundles
+            --require-compliance --require-channel-index --require-source-bundles
       - name: Refuse to reuse an existing release or a different tag target
         run: |
           SOURCE_COMMIT="$(git rev-parse HEAD)"
@@ -165,7 +173,7 @@ jobs:
         env:
           GH_TOKEN: ""
         run: |
-          python3 -m scripts.rootfs_release verify-remote \
+          python3 -m scripts.rootfs_release --distros "$DISTROS" verify-remote \
             --repository "${{ github.repository }}" \
             --channel qa --version "$VERSION" \
             --public-key keys/qa-ed25519-public.b64 \

@@ -8,7 +8,6 @@ from pathlib import Path
 
 from .common import (
     ARCHITECTURES,
-    DISTRIBUTIONS,
     archive_name,
     load_json,
     manifest_asset_name,
@@ -31,7 +30,7 @@ def promote_manifests(qa_dir: Path, config: dict, qa_version: str,
     require(base_url.rstrip("/").endswith("/" + stable_tag),
             "stable base URL must contain the stable tag")
     payloads = {}
-    for distro in DISTRIBUTIONS:
+    for distro in config["distributions"]:
         path = qa_dir / manifest_asset_name(distro)
         require(path.is_file(), f"missing QA manifest: {path}")
         qa_payload = verify_envelope(load_json(path), qa_public_key)

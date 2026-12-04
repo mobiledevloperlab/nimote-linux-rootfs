@@ -12,6 +12,11 @@ on:
         description: Exact version (rYYYY.MM.DD or rYYYY.MM.DD.N)
         required: true
         type: string
+      distribution:
+        description: Match the existing draft scope; Alpine is build-only
+        type: choice
+        options: [core, ubuntu, debian, kali]
+        default: core
       confirm_publish:
         description: Type PUBLISH after independent review
         required: true
@@ -34,6 +39,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       CHANNEL: ${{ inputs.channel }}
       VERSION: ${{ inputs.release_version }}
+      DISTROS: ${{ (inputs.distribution == 'core' && 'ubuntu,debian,kali') || inputs.distribution || 'ubuntu,debian,kali' }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -57,17 +63,13 @@ jobs:
           test -s "$key" || { echo "Missing $key" >&2; exit 2; }
           mkdir -p dist/release
           gh release download "$TAG" --dir dist/release
-          if [ "$CHANNEL" = stable ]; then
-            python3 -m scripts.rootfs_release verify-release \
-              --dir dist/release --channel stable --version "$VERSION" \
-              --public-key "$key" --repository "${{ github.repository }}" \
-              --require-compliance --require-source-bundles --require-channel-index
-          else
-            python3 -m scripts.rootfs_release verify-release \
-              --dir dist/release --channel qa --version "$VERSION" \
-              --public-key "$key" --repository "${{ github.repository }}" \
-              --require-channel-index
-          fi
+          case "$DISTROS" in ubuntu|debian|kali|ubuntu,debian,kali) ;; *) exit 2 ;; esac
+          extra=()
+          if [ "$CHANNEL" = qa ]; then extra+=(--require-channel-index); fi
+          python3 -m scripts.rootfs_release --distros "$DISTROS" verify-release \
+            --dir dist/release --channel "$CHANNEL" --version "$VERSION" \
+            --public-key "$key" --repository "${{ github.repository }}" \
+            --require-compliance --require-source-bundles "${extra[@]}"
           echo "TAG=$TAG" >> "$GITHUB_ENV"
           echo "KEY=$key" >> "$GITHUB_ENV"
       - name: Publish
@@ -79,10 +81,12 @@ jobs:
           fi
           test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = false
       - name: Re-download and verify the published bytes
+        env:
+          GH_TOKEN: ""
         run: |
-          extra=(--require-channel-index)
-          if [ "$CHANNEL" = stable ]; then extra+=(--require-source-bundles); fi
-          python3 -m scripts.rootfs_release verify-remote \
+          extra=(--require-source-bundles --require-compliance-assets)
+          if [ "$CHANNEL" = qa ]; then extra+=(--require-channel-index); fi
+          python3 -m scripts.rootfs_release --distros "$DISTROS" verify-remote \
             --repository "${{ github.repository }}" \
             --channel "$CHANNEL" --version "$VERSION" \
             --public-key "$KEY" "${extra[@]}"
