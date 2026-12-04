@@ -17,11 +17,60 @@
 - **许可与源码：** Alpine 两架构各审计 51 包，33 个唯一源码版本；收集 75 条候选（65 份原始文件），两架构仍为 `review`。`alpine-base`、`alpine-baselayout` 和 `alpine-keys` 的固定源码目录无命名许可文本，需从 Alpine 核实；`ca-certificates*` 的 MPL 和 MIT 组件需分别复核。`libexpat` 和 `zstd-libs` 的过期源码映射已纠正；之前用上游真实输入重新打包并回读验证 87/87 项（SHA-256 `e1474ea13dc75f40781b11ee1b51f98c9523353b1c9c4b3605463da5505892da`，对应旧 GitLab 的已核实归档）。本轮修复 GitLab 418：实际下载并核验官方 GitHub 镜像，tag 包的 34,691 项规范化条目与旧归档相同，两份 commit 包逐字节相同；之后 Actions 的 Alpine 源码包 job 通过。[逐包审计](evidence/2026-12-04/alpine-license-audit.md) · [JSON 溯源](evidence/2026-12-04/alpine-license-audit.json)。
 - **公网 QA：** 历史 QA 实际下载验签 4 个 manifest、8/8 归档字节数及 SHA-256 核验通过，也与该 tag 的 `SHA256SUMS` 一致。另对历史 Debian 单范围实际请求 GitHub API、验签 manifest，核对两个资产的 GitHub 元数据（这次未下载归档）。[历史字节验证](evidence/2026-12-04/legacy-qa-verification.json)。这些不代表新 QA 已发布。
 - **本地测试：** `PYTHONPATH=/tmp/pyyaml-target PATH=/tmp/bin:$PATH bash scripts/verify-local.sh` 退出 0，仓库单测 **16/16**；含单发行版验收和拒绝范围外 Alpine 归档。NimoteCode 既有 checkout 定向 Gradle 单测 **25/25**（[JUnit 摘要](evidence/2026-12-04/client-junit-summary.json)），未改 bundled/download 配置或用户数据。
-- **设备：** 多次 `adb reconnect offline` 和 `adb get-state` 后设备仍 `offline`；此容器没有 `/dev/bus/usb`、Android Emulator 或 `/dev/kvm`，未执行真机/模拟器用例。[设备验收清单](ARM64-ACCEPTANCE.md)。
+- **设备：** 后续无线 ADB 已连接 ARM64 真机。隔离下载版发现历史 QA 并验签；公网下载中断，重试遇到 GitHub DNS 失败。使用等哈希的官方缓存验证了 Ubuntu 安装和 Guest 基本命令；App SSH 启动失败。隔离 APK 原地升级保留 Guest 数据。[真机补验记录](evidence/2026-12-04/arm64-device-followup.md)。本机未执行 x86_64 模拟器。
 
 ## 未完成 / Blockers
 
 1. 没有全量矩阵成功记录。Ubuntu ARM64 刷新复验、Kali ARM64 包安装和对应源码包仍需通过。Alpine 保留构建，禁公开分发直到许可材料齐全并复核。分发行版发布不会因其他发行版失败而被挡住。
 2. REST dispatch 最初返回 401；用 SSH 对构建 tag 已能真实执行，但无法凭 SSH 配置 GitHub API Secrets、Environment 和保护。公开 API 仍显示无 Environment / Ruleset；没有验证仓库级 Secret 或 Immutable Releases 开关。维护者须按 [SETUP.md](../SETUP.md) 登录并配置，随后优先选 `distribution=debian` 创建新 QA。新 tag 的签名、上传、公网下载、客户端发现及安装尚未验收。
-3. ARM64 真机需在 ADB 主机恢复 USB 授权；x86_64 需可用模拟器主机，两者均需走真实 QA 下载版。
+3. ARM64 真机已在线；需恢复手机到 GitHub 下载端点的网络，并排查 App loopback SSH 启动失败。新 QA 发布后重跑真实公网和客户端链路。x86_64 仍需可用模拟器主机。
 4. 新 QA、设备证据和独立 Stable 公钥/Secret 未齐备。晋级 `verify_only=true` 路径尚未实跑，**0 对**已验收新 QA → Stable 哈希；按选定范围应核验 2 对或 6 对。Stable 配置见 [SETUP.md](../SETUP.md)；签名 Channel Index 不是首次 Stable 硬门槛。禁止正式发布 Stable。
+
+## 2026-12-04 追加轮次（22:00–23:00 UTC）
+
+本轮目标是把 Debian 13 作为首个完整 QA 候选。实际结果：Debian 构建与合规生成已通过，但 QA Draft 被签名 Secret 缺失阻断；真机 SSH 仍未通过，设备随后离线。
+
+### 1. GitHub 配置与 Secret
+
+只读 API 审计结果：`environments` 为 0，`actions/secrets` 为 0，`immutable-releases` 为 `enabled: false`，`master` 无分支保护，`rulesets` 为空，`rootfs-qa`/`rootfs-production` 均不存在。当前环境没有 `ROOTFS_QA_ED25519_PRIVATE_KEY_B64`，也没有找到与已提交 QA 公钥指纹 `9eb9f82652b3e3847f7c6561999131bb061e013304ec863a4f6eb34b10d3f2de` 匹配的既有私钥。按 SETUP.md 不得生成新 QA 密钥替代。
+
+因此**没有触发 `create-qa-draft`，没有创建 Debian QA Draft，没有签名、上传或发布新 QA**。Secret 值不可读回，必须由管理员用既有离线 QA 私钥配置。完整命令、API 原始响应和管理员步骤见 [配置审计](evidence/2026-12-04/github-settings-and-secret-audit.md)。
+
+发布列表复核：仓库仍只有历史 `qa-rootfs-r2026.12.02.1`（public/prerelease，21 个 assets，tag 对象 `f796e048b20171b1be87e8692ef52130c01615f3`）；没有新 Release，没有 Stable。本轮新建的 `ci-rootfs-debian-r2026.12.04.7` 只是 build-only tag，不产生 Release。
+
+### 2. Debian build-only 真实 CI
+
+新 tag `ci-rootfs-debian-r2026.12.04.7` 触发 [运行 47355451708](https://github.com/mobiledevloperlab/nimote-linux-rootfs/actions/runs/47355451708)：
+
+- `plan` success；
+- Debian arm64 job `145118743499` success；
+- Debian amd64 job `145118743593` success；
+- `sources (debian)` job `145120641455` success。
+
+两个架构的 compliance 均为 `overall: pass`、`blockers: []`，各 202 个包、202 个 SBOM components、202 个对应源码包、220 个许可证文件。归档 SHA-256：
+
+- arm64 `9cc99e3787663def9c0fcbcf88edb8721d2a477c710a16288fe6ba3907e1aa43`（110,466,553 bytes）
+- amd64 `cfafe16cd572aedce61dac3694306d29795063967763a8ac5e99d3c1eaa1cdb4`（110,722,239 bytes）
+
+证据：[Debian build-only 记录](evidence/2026-12-04/debian-build-47355451708.md) 和 [evidence 文件](evidence/2026-12-04/debian-build-47355451708/)。这是 **build-only**，不是 QA Release；本环境未完整下载 109 MB archive artifact，归档 SHA-256 来自构建 job 的 compliance 输出，客户端安装与真机验收未执行。
+
+### 3. 客户端定向测试
+
+`cd android && ./gradlew --offline :app:testDebugUnitTest` 定向运行 6 个 Linux 测试套件：30 tests，0 failures，0 errors，1 skipped（`HostSshConfigurationTest` 因本机缺少可执行的 `/usr/sbin/sshd` 跳过）。覆盖下载断点/If-Range/镜像变更/回滚保护、sshd 配置、LAN SSH、多发行版和 PRoot 参数。见 [JUnit 摘要](evidence/2026-12-04/client-targeted-junit-2026-12-04.json) 与 [Gradle 日志](evidence/2026-12-04/client-targeted-gradle-2026-12-04.log)。
+
+### 4. ARM64 真机 SSH
+
+在已安装 Ubuntu 的隔离 QA 包上复现生产 `start()`：5 次尝试均 `sshd.start` 后约 25–30 秒 `proot.shutdown`，最终 `sshdStartupFailed`（`LinuxEnvironmentRuntime.kt:518`）。手工使用相同 PRoot/sshd 配置：host key 加载成功，`sshd -t` 通过，`/proc/net/tcp` 显示 `127.0.0.1:22495` LISTEN，但客户端连接收不到 `SSH-2.0-` banner，sshd 日志没有 `Connection from`。随后设备从 ADB 掉线，`adb connect` 多次失败。未完成真实 SSH 登录、PTY、断开重连。详见 [真机补验](evidence/2026-12-04/arm64-device-followup.md)。
+
+### 5. 其他发行版单独记录
+
+- Ubuntu ARM64 QEMU 内存损坏：[单独记录](evidence/2026-12-04/ubuntu-arm64-qemu-memory-corruption.md)，运行 47336295738 / job 145052500003，`double free or corruption`、exit 134；同 commit 较早运行 47334036536 的 Ubuntu ARM64 通过，属于间歇性问题。
+- Kali ARM64 OpenSSH 安装失败：[单独记录](evidence/2026-12-04/kali-arm64-openssh-install.md)，QEMU job 145052499899 与原生 ARM64 job 145056563447 均在 `openssh-server 1:10.6p2-1` postinst 失败；amd64 通过。
+
+### 6. Alpine
+
+[续查记录](evidence/2026-12-04/alpine-audit-continuation.md)：`alpine-baselayout`、`alpine-keys`、`alpine-base` 的固定 aports 目录没有命名许可证正文，只有 APKBUILD 的 `license=` 声明；`ca-certificates` 的 MPL/MIT 覆盖仍需人工复核。两架构仍为 `review`，未公开分发 Alpine RootFS/源码，未提升任何状态。
+
+### 本轮结论
+
+Debian 13 的**构建、SBOM、notices、对应源码和合规门已通过真实 CI**，但**没有完成 QA 端到端验收**：缺 `rootfs-qa` Environment 和既有 QA 签名 Secret，因而无法生成签名 manifest、QA Draft、公网下载、客户端发现/安装和真机 SSH/PTY。真机 SSH 另有未解决故障，设备当前离线。没有创建新 QA/Stable，没有修改历史 `qa-rootfs-r2026.12.02.1`，没有修改 NimoteCode 源码或用户数据。

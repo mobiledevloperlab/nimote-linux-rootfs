@@ -1,0 +1,80 @@
+{
+  "observedAt": "2026-12-04T14:36:51.813094+00:00",
+  "repository": "mobiledevloperlab/nimote-linux-rootfs",
+  "api": {
+    "repository": {
+      "path": "repos/mobiledevloperlab/nimote-linux-rootfs",
+      "exit": 0,
+      "body": {
+        "full_name": "mobiledevloperlab/nimote-linux-rootfs",
+        "private": false,
+        "visibility": "public",
+        "default_branch": "master",
+        "permissions": {
+          "admin": true,
+          "maintain": true,
+          "push": true,
+          "triage": true,
+          "pull": true
+        },
+        "has_issues": true,
+        "has_wiki": true
+      }
+    },
+    "immutable_releases": {
+      "path": "repos/mobiledevloperlab/nimote-linux-rootfs/immutable-releases",
+      "exit": 0,
+      "body": {
+        "enabled": false,
+        "enforced_by_owner": false
+      }
+    },
+    "branch_protection_master": {
+      "path": "repos/mobiledevloperlab/nimote-linux-rootfs/branches/master/protection",
+      "exit": 22,
+      "body": null,
+      "stderr": "curl: (22) The requested URL returned error: 404"
+    },
+    "rulesets": {
+      "path": "repos/mobiledevloperlab/nimote-linux-rootfs/rulesets",
+      "exit": 0,
+      "body": []
+    },
+    "environments": {
+      "path": "repos/mobiledevloperlab/nimote-linux-rootfs/environments",
+      "exit": 0,
+      "body": {
+        "total_count": 0,
+        "environments": []
+      }
+    },
+    "actions_secrets": {
+      "path": "repos/mobiledevloperlab/nimote-linux-rootfs/actions/secrets",
+      "exit": 0,
+      "body": {
+        "total_count": 0,
+        "secrets": []
+      }
+    },
+    "rootfs_qa_secrets": {
+      "path": "repos/mobiledevloperlab/nimote-linux-rootfs/environments/rootfs-qa/secrets",
+      "exit": 22,
+      "body": null,
+      "stderr": "curl: (22) The requested URL returned error: 404"
+    },
+    "rootfs_production_secrets": {
+      "path": "repos/mobiledevloperlab/nimote-linux-rootfs/environments/rootfs-production/secrets",
+      "exit": 22,
+      "body": null,
+      "stderr": "curl: (22) The requested URL returned error: 404"
+    },
+    "workflow_permissions": {
+      "path": "repos/mobiledevloperlab/nimote-linux-rootfs/actions/permissions/workflow",
+      "exit": 0,
+      "body": {
+        "default_workflow_permissions": "read",
+        "can_approve_pull_request_reviews": false
+      }
+    }
+  }
+}

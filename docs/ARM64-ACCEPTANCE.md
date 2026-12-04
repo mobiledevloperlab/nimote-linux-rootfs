@@ -1,6 +1,6 @@
 # ARM64 真机验收
 
-**状态：BLOCKER。** 本轮 `adb devices -l` 看到了 USB 设备，但状态是 `offline`；没有在线物理 ARM64 测试记录。历史设备截图、Host/QEMU、客户端单测均不算本轮真机验收。
+**状态：部分执行，仍有 blocker。** 已连接 ARM64 真机：历史 QA 发现与验签、使用经验证缓存的安装与 Guest 命令、APK 升级数据保留有实际记录；手机公网下载中断，App SSH 启动失败，新 QA 仍未发布。追加诊断中，sshd 已绑定 `127.0.0.1` 并加载 host key，但客户端收不到 SSH banner，随后设备从 ADB 离线；真实 SSH 登录、PTY、断线重连未执行。见 [真机补验记录](evidence/2026-12-04/arm64-device-followup.md)。缓存取包、Host/QEMU、客户端单测均不替代完整真机验收。
 
 ## 准备和执行记录
 
@@ -37,7 +37,7 @@ adb -s "$SERIAL" install -r "$QA_APK"
 
 - RootFS `verify-remote`：使用公网 GitHub API/下载验证版本选择、签名、字节数和 SHA-256；不是 Android 测试。
 - NimoteCode Gradle 单测：`GitHubReleaseIndexTest`、`RemoteRootfsSourceTest`、`RootfsReleaseTest`、`RootfsInstallerTest` 覆盖选择、传输/拒绝、签名、安装逻辑；不是 CI 矩阵/真机结果。
-- NimoteCode 已有原地 APK 升级脚本，在 **隔离、无旧 QA 报告** 的测试应用实例上执行。两个 APK 须为含 debug 测试 Activity 的 `com.nimote.nimotecode.prootqa`，签名相同。保存 seed/verify 两条 `PASS` 和 Activity 报告。该工具测试默认 Debian 实例，不涵盖其他 distro、低磁盘、全部公网发现和回退场景。
+- NimoteCode 已有原地 APK 升级脚本，在 **隔离、无旧 QA 报告** 的测试应用实例上执行。两个 APK 须为含 debug 测试 Activity 的 `com.nimote.nimotecode.prootqa`，签名相同。保存 seed/verify 两条 `PASS` 和 Activity 报告。该工具测试当前默认发行版实例（本轮为 Ubuntu），不涵盖其他 distro、低磁盘、全部公网发现和回退场景。
 
 ```bash
 # NimoteCode checkout
