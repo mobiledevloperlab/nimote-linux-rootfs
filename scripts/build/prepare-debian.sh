@@ -42,6 +42,10 @@ mkdir -p /var/lib/ucf
 chmod 777 /var/lib/ucf
 touch /var/lib/ucf/hashfile /var/lib/ucf/registry
 chmod 666 /var/lib/ucf/hashfile /var/lib/ucf/registry
+# ucf's conservative `test -w` check is mis-evaluated by PRoot's access()
+# emulation on native ARM64 even when the state file is 0666. The write below
+# is still subject to normal permissions; bypass only this build-time check.
+sed -i 's/\[ ! -w "\$statedir\/hashfile" \]/false/' /usr/bin/ucf
 apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
     bash coreutils apt dpkg openssh-server openssh-client git openssl
 
