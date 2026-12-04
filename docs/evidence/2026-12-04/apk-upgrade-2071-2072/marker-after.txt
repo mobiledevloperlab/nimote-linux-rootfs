@@ -1,0 +1,3 @@
+upgrade-marker-2072
+aarch64
+Ubuntu 24.04.4 LTS

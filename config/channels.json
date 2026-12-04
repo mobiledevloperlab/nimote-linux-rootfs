@@ -19,6 +19,9 @@
           "path": "keys/qa-ed25519-public-legacy.b64",
           "fingerprintSha256": "9eb9f82652b3e3847f7c6561999131bb061e013304ec863a4f6eb34b10d3f2de"
         }
+      ],
+      "legacyVersions": [
+        "r2026.12.02.1"
       ]
     },
     "stable": {
