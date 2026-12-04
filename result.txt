@@ -6,11 +6,13 @@ Nimote Linux RootFS 实际发布验收 — 2026-12-04 UTC（最终记录）
 Debian 13 尚未真正完成端到端 QA 验收。
 
 本轮完成了 Debian 的真实双架构构建、SBOM、notices、对应源码和合规门，但没有创建
-Debian QA Draft。硬阻断是 GitHub rootfs-qa Environment 与既有 QA 签名 Secret 缺失，
-且当前环境没有可与已提交 QA 公钥匹配的既有私钥。没有绕过权限，没有生成替代 QA 密钥。
+Debian QA Draft。GitHub 发布保护（Immutable Releases、master/tag 规则、rootfs-qa/
+rootfs-production Environment）已配置完成；硬阻断是 rootfs-qa 中缺少与既有 QA 公钥
+匹配的 ROOTFS_QA_ED25519_PRIVATE_KEY_B64，当前环境也没有该既有私钥。没有绕过权限，
+没有生成替代 QA 密钥。
 
-同时，ARM64 真机 SSH 仍未通过；设备在本轮诊断后从 ADB 离线，真实 SSH 登录、PTY、
-断线重连均未完成。
+ARM64 真机解锁/awake 后，SSH 启动、真实登录、PTY、断开重连、App 重启后重连和
+短时间后台均通过；此前 sshdStartupFailed 与设备锁屏/离线状态强相关。
 
 没有创建新 QA/Stable，没有修改历史 qa-rootfs-r2026.12.02.1，没有修改 NimoteCode
 源码或用户数据。
@@ -133,67 +135,80 @@ HostSshConfigurationTest 因本机缺少可执行的 /usr/sbin/sshd 跳过，不
   docs/evidence/2026-12-04/client-targeted-gradle-2026-12-04.log
 
 
-4. ARM64 真机 SSH（未通过）
----------------------------
+4. ARM64 真机 SSH（解锁/awake 后通过）
+---------------------------------------
 设备：PKG110 / Android 16 / arm64-v8a。
-隔离 QA 包 com.nimote.nimotecode.prootqa 已安装 Ubuntu 环境。
+隔离 QA 包 com.nimote.nimotecode.prootqa，versionCode 2071，versionName 2.5.1。
+RootFS：ubuntu-base-24.04.3-arm64-20260905，generation
+4f0e6de7-57b6-4761-9074-1fe2767d1a1d。
 
-生产 start() 复现：
-  5 次 sshd.start 后各约 25–30 秒 proot.shutdown
-  最终 error:sshdStartupFailed
-  at:LinuxEnvironmentRuntime.kt:518
+设备状态：isKeyguardShowing=false，mWakefulness=Awake。
 
-runtime.log 实际节选：
-  2026-12-04T13:53:28.767697Z sshd.start
-  2026-12-04T13:53:28.773678Z proot.start
-  2026-12-04T13:53:58.876171Z proot.shutdown
-  2026-12-04T13:54:05.515307Z sshd.start
-  2026-12-04T13:54:05.518726Z proot.start
-  2026-12-04T13:54:33.283837Z proot.shutdown
-  2026-12-04T13:54:38.892403Z sshd.start
-  2026-12-04T13:54:38.902413Z proot.start
-  2026-12-04T13:55:03.465556Z proot.shutdown
-  2026-12-04T13:55:08.889369Z sshd.start
-  2026-12-04T13:55:08.893173Z proot.start
-  2026-12-04T13:55:31.933440Z proot.shutdown
-  2026-12-04T13:55:36.233706Z sshd.start
-  2026-12-04T13:55:36.240411Z proot.start
-  2026-12-04T13:56:01.536058Z proot.shutdown
-  2026-12-04T13:56:01.537713Z error:sshdStartupFailed
-  2026-12-04T13:56:01.538662Z cause:EnvironmentFailure
-  2026-12-04T13:56:01.539304Z at:LinuxEnvironmentRuntime.kt:518
+启动结果：
+  adb shell am start -n com.nimote.nimotecode.prootqa/com.nimote.nimotecode.linux.EnvironmentUpgradeQaActivity --es mode verify
+  state.json: status=running, sshPort=22100
+  runtime.log:
+    2026-12-04T15:46:25.242005Z sshd.start
+    2026-12-04T15:46:25.402918Z ssh.healthCheck
+    2026-12-04T15:46:25.918591Z running
+  进程表存在 libproot.so ... /usr/sbin/sshd -D -e -f /etc/ssh/sshd_config.nimote
+  和 sshd [listener]。
 
-手工使用相同 PRoot/sshd 配置：
-  - host key 加载成功：
-      private host key #0: ssh-ed25519
-      SHA256:1sxok2sebJh2xfNMJeWRx/7+nuelAL86POM9xpwAOrk
-  - sshd -t 通过
-  - 绑定并监听 127.0.0.1:22495
-  - /proc/net/tcp 显示 0100007F:57DF LISTEN，uid 10294
-  - 客户端收不到 SSH-2.0- banner
-  - sshd 日志没有 Connection from
-  - adb forward 后 ssh 报：
-      Connection timed out during banner exchange
+真实 SSH 登录：
+  ssh ... -p 22100 root@127.0.0.1 'echo LOGIN_OK; id; uname -m; . /etc/os-release; echo $PRETTY_NAME'
+  LOGIN_OK
+  uid=0(root) gid=0(root) groups=0(root),3003(...),9997(...),20294(...),50294(...)
+  aarch64
+  Ubuntu 24.04.4 LTS
+  exit=0
 
-随后设备从 ADB 掉线：
-  adb connect 192.168.1.7:43141 多次失败
-  adb devices 为空
-  mDNS 仍列出旧的 adb-d0c093ca-en6WPW，但无法建立连接
+PTY：
+  ssh -tt ... 'tty; test -t 0 && echo STDIN_TTY; test -t 1 && echo STDOUT_TTY; stty rows 40 cols 100; stty size; printf PTY_OK
+'
+  /dev/pts/0
+  STDIN_TTY
+  STDOUT_TTY
+  40 100
+  PTY_OK
 
-未完成：
-  - 真实 SSH 登录
-  - PTY
-  - 断开重连
-  - 完整公网下载
-  - 断点恢复
-  - DNS 故障恢复
+断开重连：
+  SESSION_OPEN
+  --- reconnect
+  RECONNECT_OK
+  Fri Dec  4 15:48:29 UTC 2026
 
-已确认不是 host key、sshd 配置或监听地址错误；失败点在 listener 绑定之后的
-SSH banner/accept。失败时未采集 keyguard/Doze 状态，不能据此断言根因。
+App 进程被杀后重启：
+  adb shell am force-stop com.nimote.nimotecode.prootqa
+  adb shell am start ... EnvironmentUpgradeQaActivity --es mode verify
+  force-stop 后无 libproot/sshd；重启后 runtime.log 记录
+  15:48:57.444984Z sshd.start / 15:48:57.600586Z ssh.healthCheck /
+  15:48:58.125963Z running，新端口 22193。
+  第一次仍用旧端口 22016，得到 Connection closed；读取新 state.json 后改用 22193：
+  RESTART_LOGIN_OK
+  aarch64
+  /root
+  /root
+  exit=0
+
+短时间后台：
+  按 Home 键等待 20 秒，state 仍为 running/22193，PRoot/sshd 进程仍在：
+  BACKGROUND_OK
+  Fri Dec  4 15:49:26 UTC 2026
+
+说明：
+  - EnvironmentUpgradeQaActivity mode=verify 在 SSH 启动后执行升级 fixture 校验；
+    本环境未预置 /workspace/upgrade-venv 等 fixture，报告显示 bootstrapFailed。
+    这是 QA Activity 的 fixture 前置条件，不是 SSH 启动失败；SSH 启动和健康检查
+    在此之前已完成。
+  - 真实登录使用主机 OpenSSH 客户端连接 App 的 guest sshd；App 内部
+    SshBootstrap.healthCommand 也返回 NIMOTE_LINUX_OK。没有通过 UI 自动化
+    驱动 Flutter 终端页面；不把 host SSH 结果冒充 UI 终端验收。
+  - 此前失败时设备锁屏/离线；解锁/awake 后同一 APK、同一 rootfs、同一配置成功，
+    因此根因指向设备/App 生命周期，而不是 host key、sshd 配置或监听地址。
 
 证据：
-  docs/evidence/2026-12-04/arm64-device-followup.md
-
+  docs/evidence/2026-12-04/arm64-ssh-success.md
+  docs/evidence/2026-12-04/arm64-ssh/
 
 5. 其他发行版单独记录
 ---------------------
@@ -248,8 +263,12 @@ package() 只创建空目录。alpine-license-audit.json 中这些 origin 的 ca
 文档提交与 CI：
   60ac233  Record Debian build-only, GitHub secret blocker and ARM64 SSH diagnosis
   710bb7d  Record metadata verification for the acceptance evidence
+  53ba0ae  Configure release protections and record remaining QA secret blocker
+  f276db0  Align metadata verification job name with branch protection
+  d0e8605  Merge pull request #1 (release protections)
   47358455993  Verify repository metadata  success
   47358627490  Verify repository metadata  success
+  47368167280  Verify repository metadata  success (PR #1)
 
 
 8. 剩余阻断项
@@ -260,9 +279,9 @@ package() 只创建空目录。alpine-license-audit.json 中这些 origin 的 ca
    后续公网下载/客户端发现安装全部不可验收。
 2) GitHub 发布保护已完成（Immutable Releases、master 保护、tag ruleset、
    rootfs-qa/rootfs-production）；不构成阻断。
-3) ARM64 真机 SSH 未通过：listener 已绑定但无 SSH banner；设备当前 USB offline
-   且无线端点拒绝连接；真实 SSH/PTY/重连、完整公网下载、断点恢复、DNS 恢复
-   均未验收。
+3) ARM64 真机 SSH 已在解锁/awake 状态下通过（启动、登录、PTY、断开重连、
+   App 重启、短时间后台）。新 QA 的公网下载、客户端发现/安装、断点恢复、
+   DNS 恢复仍需在新 QA 发布后重跑；当前无新 QA，因此这部分仍不可验收。
 4) 无 x86_64 Android 模拟器（无 /dev/kvm、无 emulator/system-images）。
 5) Ubuntu ARM64 QEMU 间歇内存损坏；Kali ARM64 openssh-server 安装失败。
 6) Alpine 合规仍 review，禁止公开分发。
@@ -291,8 +310,8 @@ GitHub 发布保护已配置完成。当前唯一发布阻断是 QA 签名 Secre
      gh workflow run create-qa-draft.yml -R "$repo" --ref master \
        -f release_version="$qa" -f distribution=debian \
        -f min_app_version_code=70 -f confirm=BUILD_QA
-4. 新 QA 发布后，先解锁并恢复 ARM64 真机无线/USB ADB，再重跑真实公网下载、
-   客户端发现/安装、SSH/PTY/重连和 APK 原地升级。
+4. 新 QA 发布后，保持设备解锁/awake，重跑真实公网下载、客户端发现/安装、
+   SSH/PTY/重连和 APK 原地升级。
 
 
 10. 验收边界
