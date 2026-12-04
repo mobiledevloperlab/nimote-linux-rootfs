@@ -1,17 +1,33 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "channels": {
     "qa": {
+      "tagPrefix": "qa-rootfs-",
+      "versionPattern": "^r[0-9]{4}\\.[0-9]{2}\\.[0-9]{2}\\.[0-9]+$",
+      "tagPattern": "^qa-rootfs-r[0-9]{4}\\.[0-9]{2}\\.[0-9]{2}\\.[0-9]+$",
       "githubPrerelease": true,
-      "tagPattern": "^qa-rootfs-r[0-9]{4}\\.[0-9]{2}\\.[0-9]{2}(?:\\.[0-9]+)?$",
+      "requiresApproval": false,
       "publicKey": "keys/qa-ed25519-public.b64",
-      "githubEnvironment": "rootfs-qa"
+      "publicKeyFingerprintSha256": "9eb9f82652b3e3847f7c6561999131bb061e013304ec863a4f6eb34b10d3f2de",
+      "privateKeySecret": "ROOTFS_QA_ED25519_PRIVATE_KEY_B64",
+      "githubEnvironment": "rootfs-qa",
+      "signingEnvironment": "rootfs-qa",
+      "publishEnvironment": "rootfs-qa",
+      "releaseNotesPrefix": "QA"
     },
     "stable": {
-      "githubPrerelease": false,
+      "tagPrefix": "rootfs-",
+      "versionPattern": "^r[0-9]{4}\\.[0-9]{2}\\.[0-9]{2}$",
       "tagPattern": "^rootfs-r[0-9]{4}\\.[0-9]{2}\\.[0-9]{2}$",
+      "githubPrerelease": false,
+      "requiresApproval": true,
       "publicKey": "keys/stable-ed25519-public.b64",
-      "githubEnvironment": "rootfs-production"
+      "publicKeyFingerprintSha256": "",
+      "privateKeySecret": "ROOTFS_STABLE_ED25519_PRIVATE_KEY_B64",
+      "githubEnvironment": "rootfs-production",
+      "signingEnvironment": "rootfs-production",
+      "publishEnvironment": "rootfs-production",
+      "releaseNotesPrefix": "Stable"
     }
   }
 }

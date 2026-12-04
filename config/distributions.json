@@ -1,5 +1,36 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
+  "release": {
+    "minAppVersionCode": 70,
+    "maxCompressedBytes": 268435456,
+    "maxExtractedBytes": 1073741824,
+    "requiredArchitectures": [
+      "arm64",
+      "amd64"
+    ],
+    "requiredQaArtifacts": [
+      "notices",
+      "source-manifest",
+      "sbom"
+    ],
+    "requireStableCompliance": true
+  },
+  "architectures": {
+    "arm64": {
+      "elfMachine": 183,
+      "packageArchitectures": [
+        "arm64",
+        "aarch64"
+      ]
+    },
+    "amd64": {
+      "elfMachine": 62,
+      "packageArchitectures": [
+        "amd64",
+        "x86_64"
+      ]
+    }
+  },
   "distributions": {
     "ubuntu": {
       "name": "Ubuntu",
@@ -8,7 +39,53 @@
       "archiveStem": "ubuntu-minimal",
       "packageManager": "apt",
       "defaultShell": "/bin/bash",
-      "initScript": "ubuntu-bootstrap-v1"
+      "initScript": "ubuntu-bootstrap-v1",
+      "rootfsVersionTemplate": "ubuntu-24.04-{arch}-20261202",
+      "upstream": {
+        "baseIdentity": "ubuntu-base-24.04.3",
+        "osReleaseDisclosure": "Built from Ubuntu Base 24.04.3; package updates may make /etc/os-release report a newer 24.04 patch release. The signed distribution family remains 24.04.",
+        "base": {
+          "arm64": {
+            "url": "https://cdimage.ubuntu.com/ubuntu-base/releases/noble/release/ubuntu-base-24.04.3-base-arm64.tar.gz",
+            "sha256": "7b2dced6dd56ad5e4a813fa25c8de307b655fdabc6ea9213175a92c48dabb048"
+          },
+          "amd64": {
+            "url": "https://cdimage.ubuntu.com/ubuntu-base/releases/noble/release/ubuntu-base-24.04.3-base-amd64.tar.gz",
+            "sha256": "6bc2cde3930ad088b3bb46fa45279e96d25bc3810f209850ecbe4722711874f9"
+          }
+        },
+        "apt": {
+          "snapshotBase": "https://archive.ubuntu.com/ubuntu",
+          "snapshotBaseByArch": {
+            "arm64": "https://ports.ubuntu.com/ubuntu-ports",
+            "amd64": "https://archive.ubuntu.com/ubuntu"
+          },
+          "securitySnapshotBase": "https://security.ubuntu.com/ubuntu",
+          "securitySnapshotBaseByArch": {
+            "arm64": "https://ports.ubuntu.com/ubuntu-ports",
+            "amd64": "https://security.ubuntu.com/ubuntu"
+          },
+          "suites": [
+            "noble",
+            "noble-updates"
+          ],
+          "securitySuites": [
+            "noble-security"
+          ],
+          "releaseSha256BySuite": {
+            "noble": "cdb2f31d809f589719a53c6ad15f255b27569c4059542ada282aaa21b8e164b0",
+            "noble-updates": "482167f0189225ec0619e5d3cc8d931278321c7babcfe4c592df52ffc357e3b5",
+            "noble-security": "53e09a0dfc55270fcac09ed24215db99bf193be960175ddd4cf2293fc39d7032"
+          },
+          "components": [
+            "main",
+            "universe",
+            "restricted",
+            "multiverse"
+          ],
+          "keyring": "/usr/share/keyrings/ubuntu-archive-keyring.gpg"
+        }
+      }
     },
     "debian": {
       "name": "Debian",
@@ -17,7 +94,35 @@
       "archiveStem": "debian-minimal",
       "packageManager": "apt",
       "defaultShell": "/bin/bash",
-      "initScript": "debian-bootstrap-v1"
+      "initScript": "debian-bootstrap-v1",
+      "rootfsVersionTemplate": "debian-13-{arch}-20261202",
+      "upstream": {
+        "base": {
+          "arm64": {
+            "url": "https://images.linuxcontainers.org/images/debian/trixie/arm64/default/20261202_05%3A44/rootfs.tar.xz",
+            "sha256": "7c18b0c79ff97394cb40a30bf07eb044876bd42fd02187e5f9ba5bace6be45a4"
+          },
+          "amd64": {
+            "url": "https://images.linuxcontainers.org/images/debian/trixie/amd64/default/20261202_05%3A34/rootfs.tar.xz",
+            "sha256": "b78fc2aea8e3f0419985396b0e6fbb21b5b90489ccf39fbf924185b08c3faaaf"
+          }
+        },
+        "apt": {
+          "snapshotBase": "https://snapshot.debian.org/archive/debian/20261202T000000Z",
+          "securitySnapshotBase": "https://snapshot.debian.org/archive/debian-security/20261202T000000Z",
+          "suites": [
+            "trixie",
+            "trixie-updates"
+          ],
+          "securitySuites": [
+            "trixie-security"
+          ],
+          "components": [
+            "main"
+          ],
+          "keyring": "/usr/share/keyrings/debian-archive-keyring.gpg"
+        }
+      }
     },
     "alpine": {
       "name": "Alpine Linux",
@@ -26,7 +131,27 @@
       "archiveStem": "alpine-minimal",
       "packageManager": "apk",
       "defaultShell": "/bin/ash",
-      "initScript": "alpine-bootstrap-v1"
+      "initScript": "alpine-bootstrap-v1",
+      "rootfsVersionTemplate": "alpine-3.22-{arch}-20261202",
+      "upstream": {
+        "base": {
+          "arm64": {
+            "url": "https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/aarch64/alpine-minirootfs-3.22.8-aarch64.tar.gz",
+            "sha256": "36091efacd083c1cf5a8c837272530bff4fc72db1fbfdef559f52de0d890bca4"
+          },
+          "amd64": {
+            "url": "https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/x86_64/alpine-minirootfs-3.22.8-x86_64.tar.gz",
+            "sha256": "2d7f46af9b7e86ad64ebeba3fe9b75b62dd5b259e708afb2ab21268f627696e5"
+          }
+        },
+        "apk": {
+          "repositories": [
+            "https://dl-cdn.alpinelinux.org/alpine/v3.22/main",
+            "https://dl-cdn.alpinelinux.org/alpine/v3.22/community"
+          ],
+          "aportsTag": "v3.22.8"
+        }
+      }
     },
     "kali": {
       "name": "Kali Linux",
@@ -35,11 +160,33 @@
       "archiveStem": "kali-minimal",
       "packageManager": "apt",
       "defaultShell": "/bin/bash",
-      "initScript": "kali-bootstrap-v1"
+      "initScript": "kali-bootstrap-v1",
+      "rootfsVersionTemplate": "kali-rolling-{arch}-20261201",
+      "upstream": {
+        "base": {
+          "arm64": {
+            "url": "https://images.linuxcontainers.org/images/kali/current/arm64/default/20261201_17%3A14/rootfs.tar.xz",
+            "sha256": "71c1b24274384bf9e70d8b1f18465838f74be420d4d7d0e4d47117da4eb8f293"
+          },
+          "amd64": {
+            "url": "https://images.linuxcontainers.org/images/kali/current/amd64/default/20261201_17%3A14/rootfs.tar.xz",
+            "sha256": "d0f87ece943bc820e7274111471fb7fef42268b8197cc1ef12252000b6cef134"
+          }
+        },
+        "apt": {
+          "snapshotBase": "https://http.kali.org/kali",
+          "securitySnapshotBase": "",
+          "suites": [
+            "kali-rolling"
+          ],
+          "securitySuites": [],
+          "components": [
+            "main"
+          ],
+          "keyring": "/usr/share/keyrings/kali-archive-keyring.gpg",
+          "releaseSha256": "a4b61b0f8e4f37cbe536096da41f81be5bdedfce3217ffa7420fe782571ae84e"
+        }
+      }
     }
-  },
-  "architectures": {
-    "arm64": {"elfMachine": 183, "packageArchitectures": ["arm64", "aarch64"]},
-    "amd64": {"elfMachine": 62, "packageArchitectures": ["amd64", "x86_64"]}
   }
 }

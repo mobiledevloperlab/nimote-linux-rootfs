@@ -1,0 +1,399 @@
+#!/usr/bin/env python3
+"""Unit tests for the RootFS release tooling."""
+
+from __future__ import annotations
+
+import base64
+import gzip
+import io
+import json
+import os
+import tarfile
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from scripts.rootfs_release.archive import inspect_archive
+from scripts.rootfs_release.common import (
+    ROOT,
+    archive_name,
+    canonical,
+    load_configs,
+    load_json,
+)
+from scripts.rootfs_release.compliance import generate as generate_compliance
+from scripts.rootfs_release.index import build_index, verify_index
+from scripts.rootfs_release.inventory import build_inventory
+from scripts.rootfs_release.promote import promote_manifests
+from scripts.rootfs_release.manifest import (
+    build_manifests,
+    envelope_for,
+    load_public_key_bytes,
+    private_key_public_b64,
+    raw_public_bytes,
+    verify_envelope,
+    verify_manifest_file,
+)
+from scripts.rootfs_release.remote import select_release
+from scripts.rootfs_release.sources import (
+    bundle as build_source_bundle,
+    collect_entries,
+    parse_apkbuild,
+)
+from scripts.rootfs_release.verify import verify_release
+from scripts.rootfs_release.common import write_sha256sums
+
+
+def elf_bytes(machine: int) -> bytes:
+    header = bytearray(64)
+    header[0:6] = b"\x7fELF\x02\x01"
+    header[18:20] = machine.to_bytes(2, "little")
+    return bytes(header)
+
+
+def make_tar(path: Path, files: dict[str, bytes]) -> None:
+    with tarfile.open(path, "w:gz") as archive:
+        for name, data in sorted(files.items()):
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            info.mtime = 0
+            archive.addfile(info, io.BytesIO(data))
+
+
+def fake_apt_archive(path: Path, distro: str = "debian",
+                     architecture: str = "arm64") -> None:
+    machine = 183 if architecture == "arm64" else 62
+    files = {
+        "etc/os-release": (b'ID=debian\nVERSION_ID="13"\n'
+                           b'PRETTY_NAME="Debian GNU/Linux 13"\n'),
+        "bin/sh": elf_bytes(machine),
+        "bin/bash": elf_bytes(machine),
+        "usr/bin/env": b"",
+        "usr/bin/git": b"",
+        "usr/sbin/sshd": b"",
+        "usr/bin/ssh": b"",
+        "usr/bin/ssh-keygen": b"",
+        "usr/bin/apt": b"",
+        "usr/bin/dpkg": b"",
+        "etc/ssl/certs/ca-certificates.crt": b"ca",
+        "var/lib/dpkg/status": (b"Package: bash\nVersion: 5.2-1\n"
+                                b"Architecture: arm64\nSource: bash\n\n"),
+        "usr/share/nimote/packages.tsv": (
+            b"bash\t5.2-1\tarm64\tbash\t5.2-1\n"
+            b"libc6\t2.36-1\tarm64\tglibc\t2.36-1\n"),
+        "usr/share/nimote/sources.tsv": (
+            b"bash\t5.2-1\thttps://example.org/bash_5.2-1.dsc\t"
+            b"bash_5.2-1.dsc\t100\tSHA256:" + b"a" * 64 + b"\n"
+            b"glibc\t2.36-1\thttps://example.org/glibc_2.36-1.dsc\t"
+            b"glibc_2.36-1.dsc\t100\tSHA256:" + b"b" * 64 + b"\n"),
+        "usr/share/doc/bash/copyright": b"GPL-3.0-or-later\n",
+        "usr/share/doc/libc6/copyright": b"LGPL-2.1-or-later\n",
+        "usr/share/pad": b"x" * 8192,
+    }
+    make_tar(path, files)
+
+
+class ConfigTests(unittest.TestCase):
+    def test_config_and_tag_helpers(self) -> None:
+        config = load_configs(ROOT)
+        self.assertEqual(set(config["distributions"]),
+                         {"ubuntu", "debian", "alpine", "kali"})
+        self.assertEqual(config["channels"]["qa"]["githubEnvironment"],
+                         "rootfs-qa")
+
+    def test_archive_names_are_stable(self) -> None:
+        config = load_configs(ROOT)
+        self.assertEqual(archive_name(config, "debian", "arm64"),
+                         "debian-minimal-arm64.tgz")
+
+
+class ManifestTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.config = load_configs(ROOT)
+        self.private = Ed25519PrivateKey.generate()
+        self.public = self.private.public_key()
+
+    def test_canonical_and_envelope_round_trip(self) -> None:
+        payload = {"schemaVersion": 1, "id": "ubuntu", "value": "x"}
+        envelope = envelope_for(payload, self.private)
+        self.assertEqual(verify_envelope(envelope, self.public), payload)
+        self.assertEqual(canonical(payload), canonical(verify_envelope(envelope, self.public)))
+
+    def test_tampered_payload_is_rejected(self) -> None:
+        payload = {"schemaVersion": 1, "id": "ubuntu"}
+        envelope = envelope_for(payload, self.private)
+        envelope["payload"] = base64.b64encode(canonical(
+            {"schemaVersion": 1, "id": "debian"})).decode()
+        with self.assertRaises(Exception):
+            verify_envelope(envelope, self.public)
+
+    def test_public_key_base64_round_trip(self) -> None:
+        encoded = private_key_public_b64(self.private)
+        self.assertEqual(raw_public_bytes(load_public_key_bytes(encoded.encode())),
+                         raw_public_bytes(self.public))
+
+
+class ComplianceTests(unittest.TestCase):
+    def test_generate_notices_sbom_and_sources(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            archive = temp_path / "debian-minimal-arm64.tgz"
+            fake_apt_archive(archive)
+            output = temp_path / "evidence"
+            summary = generate_compliance(
+                archive, "debian", "arm64", "r2026.12.02.1",
+                load_configs(ROOT), output)
+            self.assertEqual(summary["counts"]["packages"], 2)
+            self.assertEqual(summary["status"]["notices"], "generated")
+            self.assertEqual(summary["status"]["sbom"], "generated")
+            self.assertEqual(summary["status"]["sourceManifest"], "complete")
+            self.assertTrue((output / "THIRD_PARTY_NOTICES-debian-arm64.txt").is_file())
+            sbom = load_json(output / "sbom-debian-arm64.cdx.json")
+            self.assertEqual(sbom["bomFormat"], "CycloneDX")
+            self.assertEqual(len(sbom["components"]), 2)
+
+
+class ArchiveTests(unittest.TestCase):
+    def test_inspect_required_files_and_sizes(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            archive = Path(temp) / "debian-minimal-arm64.tgz"
+            fake_apt_archive(archive)
+            metadata = inspect_archive(archive, "debian", "arm64",
+                                       load_configs(ROOT), "r2026.12.02.1")
+            self.assertEqual(metadata["packageCount"], 2)
+            self.assertGreater(metadata["extractedSize"], metadata["compressedSize"])
+            self.assertEqual(metadata["osReleaseId"], "debian")
+
+
+class ReleaseTests(unittest.TestCase):
+    def test_full_release_verification(self) -> None:
+        config = load_configs(ROOT)
+        # This test uses an ephemeral key, so it must not compare against the
+        # committed production fingerprint.
+        config["channels"]["qa"]["publicKeyFingerprintSha256"] = ""
+        private = Ed25519PrivateKey.generate()
+        version = "r2026.12.02.1"
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archives = root / "archives"
+            metadata_dir = archives / "metadata"
+            evidence = root / "evidence"
+            release = root / "release"
+            for directory in (archives, metadata_dir, evidence, release):
+                directory.mkdir(parents=True, exist_ok=True)
+            for distro in ("ubuntu", "debian", "alpine", "kali"):
+                for architecture in ("arm64", "amd64"):
+                    path = archives / archive_name(config, distro, architecture)
+                    path.write_bytes(os.urandom(256))
+                    from scripts.rootfs_release.common import sha256_file
+                    metadata = {
+                        "distro": distro,
+                        "architecture": architecture,
+                        "sha256": sha256_file(path),
+                        "compressedSize": path.stat().st_size,
+                        "extractedSize": 4096,
+                        "rootfsVersion": config["distributions"][distro][
+                            "rootfsVersionTemplate"].format(arch=architecture),
+                        "packageCount": 1,
+                    }
+                    (metadata_dir / f"{distro}-{architecture}.json").write_text(
+                        json.dumps(metadata))
+                    (release / path.name).write_bytes(path.read_bytes())
+            base_url = "https://github.com/example/repo/releases/download/qa-rootfs-r2026.12.02.1"
+            payloads = build_manifests(config, "qa", version, 1, base_url,
+                                       metadata_dir, archives, release, 70, private)
+            build_inventory(release, metadata_dir, config, "qa", version)
+            (release / "release-notes.md").write_text(
+                f"# QA {version}\nRelease: qa-rootfs-{version}\n")
+            for distro in ("ubuntu", "debian", "alpine", "kali"):
+                for architecture in ("arm64", "amd64"):
+                    manifest = load_json(release / f"manifest-{distro}.json")
+                    payload = verify_envelope(manifest, private.public_key())
+                    sha = payload["architectures"][architecture]["sha256"]
+                    summary = {
+                        "schemaVersion": 1,
+                        "distribution": distro,
+                        "distributionVersion": config["distributions"][distro]["version"],
+                        "architecture": architecture,
+                        "releaseVersion": version,
+                        "archive": {"sha256": sha},
+                        "status": {
+                            "notices": "generated",
+                            "sbom": "generated",
+                            "sourceManifest": "complete",
+                            "sourceDelivery": "complete",
+                            "licenseTexts": "complete",
+                            "overall": "pass",
+                        },
+                        "blockers": [],
+                    }
+                    stem = f"{distro}-{architecture}"
+                    (release / f"THIRD_PARTY_NOTICES-{stem}.txt").write_text("notices\n")
+                    (release / f"packages-{stem}.json").write_text("{}")
+                    (release / f"source-manifest-{stem}.json").write_text("{}")
+                    (release / f"sbom-{stem}.cdx.json").write_text("{}")
+                    (release / f"compliance-{stem}.json").write_text(json.dumps(summary))
+            build_index(config, "qa", version, f"qa-rootfs-{version}", release,
+                        payloads, private, prerelease=True)
+            public_key_path = root / "public.b64"
+            public_key_path.write_text(private_key_public_b64(private))
+            names = [path.name for path in release.iterdir() if path.is_file()]
+            write_sha256sums(release, names)
+            report = verify_release(release, config, "qa", version, public_key_path,
+                                    repository="example/repo", require_compliance=True,
+                                    require_channel_index=True)
+            self.assertEqual(report["distributions"], 4)
+
+
+class PromotionTests(unittest.TestCase):
+    def test_promote_preserves_archive_hashes_and_index(self) -> None:
+        config = load_configs(ROOT)
+        config["channels"]["stable"]["publicKeyFingerprintSha256"] = ""
+        qa_key = Ed25519PrivateKey.generate()
+        stable_key = Ed25519PrivateKey.generate()
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            qa_dir = root / "qa"
+            stable_dir = root / "stable"
+            qa_dir.mkdir()
+            stable_dir.mkdir()
+            payloads = {}
+            for distro in ("ubuntu", "debian", "alpine", "kali"):
+                payload = {
+                    "schemaVersion": 1,
+                    "id": distro,
+                    "name": config["distributions"][distro]["name"],
+                    "version": config["distributions"][distro]["version"],
+                    "releaseVersion": "r2026.12.02.1",
+                    "minAppVersionCode": 70,
+                    "issuedAt": 1,
+                    "architectures": {},
+                }
+                for architecture in ("arm64", "amd64"):
+                    name = archive_name(config, distro, architecture)
+                    path = qa_dir / name
+                    path.write_bytes(os.urandom(128))
+                    from scripts.rootfs_release.common import sha256_file
+                    payload["architectures"][architecture] = {
+                        "archiveUrl": "https://github.com/example/repo/releases/download/"
+                                      f"qa-rootfs-r2026.12.02.1/{name}",
+                        "rootfsVersion": "test-1",
+                        "sha256": sha256_file(path),
+                        "compressedSize": path.stat().st_size,
+                        "extractedSize": 4096,
+                        "packageManager": config["distributions"][distro]["packageManager"],
+                        "defaultShell": config["distributions"][distro]["defaultShell"],
+                        "initScript": config["distributions"][distro]["initScript"],
+                    }
+                payloads[distro] = payload
+                envelope = envelope_for(payload, qa_key)
+                (qa_dir / f"manifest-{distro}.json").write_text(json.dumps(envelope))
+            stable_payloads = promote_manifests(
+                qa_dir, config, "r2026.12.02.1", "r2026.12.02", 2,
+                "https://github.com/example/repo/releases/download/rootfs-r2026.12.02",
+                qa_key.public_key(), stable_key, stable_dir,
+            )
+            for distro in stable_payloads:
+                for architecture in ("arm64", "amd64"):
+                    name = archive_name(config, distro, architecture)
+                    (stable_dir / name).write_bytes((qa_dir / name).read_bytes())
+                    self.assertEqual(
+                        stable_payloads[distro]["architectures"][architecture]["sha256"],
+                        payloads[distro]["architectures"][architecture]["sha256"])
+            build_index(config, "stable", "r2026.12.02", "rootfs-r2026.12.02",
+                        stable_dir, stable_payloads, stable_key, prerelease=False)
+            verify_index(stable_dir / "channel-index-stable.json", config,
+                         "stable", "r2026.12.02", "rootfs-r2026.12.02",
+                         stable_key.public_key(), release_dir=stable_dir)
+
+
+class RemoteSelectionTests(unittest.TestCase):
+    def test_channel_and_asset_selection(self) -> None:
+        config = load_configs(ROOT)
+        base_assets = [
+            {"name": "manifest-ubuntu.json"},
+            {"name": "ubuntu-minimal-arm64.tgz"},
+            {"name": "ubuntu-minimal-amd64.tgz"},
+        ]
+        stable = {"id": 1, "tag_name": "rootfs-r2026.12.02", "draft": False,
+                  "prerelease": False, "published_at": "2026-12-02T00:00:00Z",
+                  "assets": base_assets}
+        qa = {"id": 2, "tag_name": "qa-rootfs-r2026.12.02.1", "draft": False,
+              "prerelease": True, "published_at": "2026-12-02T01:00:00Z",
+              "assets": base_assets}
+        self.assertEqual(select_release([stable, qa], "stable", "ubuntu", config)["tag_name"],
+                         stable["tag_name"])
+        self.assertEqual(select_release([stable, qa], "qa", "ubuntu", config)["tag_name"],
+                         qa["tag_name"])
+
+    def test_missing_assets_and_drafts_are_ignored(self) -> None:
+        config = load_configs(ROOT)
+        draft = {"id": 1, "tag_name": "qa-rootfs-r2026.12.02.1", "draft": True,
+                 "prerelease": True, "assets": []}
+        no_archive = {"id": 2, "tag_name": "qa-rootfs-r2026.12.02.2", "draft": False,
+                      "prerelease": True, "assets": [{"name": "manifest-ubuntu.json"}]}
+        self.assertIsNone(select_release([draft, no_archive], "qa", "ubuntu", config))
+
+
+class SourceBundleTests(unittest.TestCase):
+    def test_mirrored_source_entries_are_deduplicated_by_verified_filename(self) -> None:
+        digest = "a" * 64
+        with tempfile.TemporaryDirectory() as temp:
+            paths = []
+            for index, host in enumerate(("archive.example", "ports.example")):
+                path = Path(temp) / f"manifest-{index}.json"
+                path.write_text(json.dumps({"packages": [{"sourceFiles": [{
+                    "url": f"https://{host}/source.tar.xz",
+                    "filename": "source.tar.xz",
+                    "size": 123,
+                    "sha256": digest,
+                }]}]}))
+                paths.append(path)
+            entries = collect_entries(paths)
+            self.assertEqual(len(entries), 1)
+            self.assertEqual(entries[0]["filename"], "source.tar.xz")
+
+    def test_verified_existing_source_file_is_reused(self) -> None:
+        data = b"pinned source bytes"
+        digest = __import__("hashlib").sha256(data).hexdigest()
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp)
+            work = output / "source-files"
+            work.mkdir()
+            (work / "source.tar.xz").write_bytes(data)
+            entries = [{
+                "url": "https://example.org/source.tar.xz",
+                "filename": "source.tar.xz",
+                "size": len(data),
+                "sha256": digest,
+            }]
+            with patch("scripts.rootfs_release.sources._request",
+                       side_effect=AssertionError("existing source was downloaded again")):
+                record = build_source_bundle(
+                    entries, output, "SOURCE-BUNDLE-test", ("example.org",))
+            self.assertEqual(record["entries"][0]["sha256"], digest)
+            self.assertTrue((output / "SOURCE-BUNDLE-test.tar.gz").is_file())
+
+
+class ApkbuildTests(unittest.TestCase):
+    def test_simple_apkbuild_parser(self) -> None:
+        text = (
+            "pkgname=busybox\n"
+            "pkgver=1.37.0\n"
+            "pkgrel=20\n"
+            'source="https://busybox.net/downloads/busybox-$pkgver.tar.bz2\n'
+            '    0001-fix.patch"\n'
+            'sha512sums="' + "a" * 128 + '  busybox-$pkgver.tar.bz2\n'
+            '    ' + "b" * 128 + '  0001-fix.patch"\n'
+        )
+        entries = parse_apkbuild(text, "main", "busybox", "v3.22.8")
+        self.assertEqual(len(entries), 2)
+        self.assertEqual(entries[0]["filename"], "busybox-1.37.0.tar.bz2")
+        self.assertTrue(entries[1]["url"].endswith("/main/busybox/0001-fix.patch"))
+
+
+if __name__ == "__main__":
+    unittest.main()

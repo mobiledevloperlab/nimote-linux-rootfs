@@ -1,20 +1,80 @@
 # Compliance status
 
-Publication is blocked until every row below is complete and independently
-reviewed.
+This file describes the **generated** evidence and the remaining release
+blockers. The build pipeline does not claim a compliance result that it cannot
+derive from the image.
 
-| Distro | Package inventory | Per-package licenses | Aggregate notices | Exact source mapping | Source delivery |
-| --- | --- | --- | --- | --- | --- |
-| Ubuntu 24.04 | present | present | present | previously generated | must be rebound to release |
-| Debian 13 | present | in image | missing | missing | missing |
-| Alpine 3.22 | present | package DB only | missing | missing | missing |
-| Kali rolling | present | in image | missing | missing | missing |
+## What the build now generates
 
-The eventual release should include `THIRD_PARTY_NOTICES-<distro>.txt`, a
-machine-readable package/license inventory for each ABI, and a checksummed
-source manifest that identifies where corresponding source can be obtained.
-Copyleft source obligations apply to the exact binaries distributed, not merely
-to nominal package names.
+For every `distribution × architecture`, the build writes:
 
-Repository-authored code and documentation use Apache-2.0. Distribution images
-and packages remain subject to their respective upstream licenses.
+- `THIRD_PARTY_NOTICES-<distro>-<arch>.txt` — package identity, source location
+  and every copyright/licence file actually shipped in the image.
+- `packages-<distro>-<arch>.json` — machine-readable installed package list.
+- `sbom-<distro>-<arch>.cdx.json` — CycloneDX 1.5 SBOM.
+- `source-manifest-<distro>-<arch>.json` — source package identity, exact source
+  artifact URLs/sizes/hashes when the build recorded them.
+- `compliance-<distro>-<arch>.json` — counts, status and explicit blockers.
+
+`source-bundle` can download the exact URLs, verify SHA-256/SHA-512 and create a
+checksummed corresponding-source archive. It refuses to record a bundle for
+bytes it did not download and verify. Each bundle must stay below GitHub's
+per-asset limit; if a distribution's source set exceeds it, split the bundle and
+record the additional parts in `source-delivery`.
+
+## Release gate
+
+`verify-release --require-compliance` requires `overall = pass` for all eight
+images before the stable draft job can create a draft. `overall` is `pass` only
+when:
+
+1. notices and package inventory are generated;
+2. an SBOM is generated;
+3. every installed package has a shipped licence/copyright text;
+4. every package maps to a source artifact with a verified hash;
+5. the per-image compliance summary is `overall = pass`.
+
+The stable draft job additionally runs `source-bundle`, downloads every mapped
+source artifact, verifies its size/hash and requires
+`SOURCE-BUNDLE-<distro>.tar.gz` plus `source-delivery-<distro>.json`. A missing
+bundle is a stable blocker. QA can publish a prerelease with `review` evidence,
+but the blockers remain visible in the asset and release notes.
+
+Anything else is `review`, with the blockers listed in the summary. The stable
+workflow must fail rather than publish `review` evidence.
+
+## Current matrix
+
+| Distribution | QA release today | New pipeline capability | Stable gate |
+| --- | --- | --- | --- |
+| Ubuntu 24.04 | legacy QA has per-ABI notices and an Ubuntu source manifest | notices/SBOM/source manifest generated from the exact image | needs a fresh build with complete evidence |
+| Debian 13 | no release-specific aggregate notice/source bundle in the legacy QA release | notices/SBOM/source manifest generated from dpkg plus deb-src URLs | needs a fresh build and source bundle |
+| Alpine 3.22 | no aggregate notice or source bundle in the legacy QA release | notices/SBOM from the APK installed DB; aports source mapping is attempted from the pinned `v3.22.8` tag | **blocked** while the image ships no per-package licence text; the source bundle can still be generated from aports |
+| Kali rolling | no release-specific aggregate notice/source bundle in the legacy QA release | notices/SBOM/source manifest generated from the SHA-256-pinned `kali-rolling` InRelease plus its deb-src index | needs a fresh build and source bundle |
+
+The legacy `qa-rootfs-r2026.12.02.1` release is a **public prerelease**. It is
+not evidence that the stable compliance gate passes. It must not be promoted or
+re-signed as stable.
+
+## Legal distinction
+
+Repository-authored code and documentation are Apache-2.0. Distribution images
+and packages remain subject to their upstream licences. Apache-2.0 does not
+replace GPL/LGPL/MPL obligations for the binaries inside the rootfs.
+
+## Remaining blockers before stable
+
+- Verify each generated notice against the exact release archives, not a
+  nominal package list.
+- Verify the Alpine aports mapping from the pinned tag and decide how missing
+  in-image licence texts are satisfied without fabricating them.
+- Produce and verify corresponding-source bundles for Ubuntu, Debian, Kali and
+  Alpine.
+- Complete an independent licence review of the generated evidence.
+- Attach ARM64 real-device acceptance evidence. Host/QEMU results are not a
+  substitute and must not be recorded as device acceptance.
+- Record the Ubuntu base version versus observed `/etc/os-release` version in
+  the release notes for each release that has this difference.
+
+Do not edit `compliance-*.json` to `pass` by hand. Rebuild or add the missing
+verified evidence.

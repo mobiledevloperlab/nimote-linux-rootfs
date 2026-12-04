@@ -2,39 +2,73 @@
 
 ## Channels
 
-- `qa-rootfs-rYYYY.MM.DD.N`: GitHub prerelease, signed only by the QA key.
-- `rootfs-rYYYY.MM.DD`: stable release, signed only by the production key.
+| Channel | Version | Tag | GitHub state | Key | Environment |
+| --- | --- | --- | --- | --- | --- |
+| QA | `rYYYY.MM.DD.N` | `qa-rootfs-rYYYY.MM.DD.N` | Pre-release | QA | `rootfs-qa` |
+| Stable | `rYYYY.MM.DD` | `rootfs-rYYYY.MM.DD` | Release | Stable | `rootfs-production` |
 
-QA and stable public keys are distinct build-time inputs for QA and production
-NimoteCode clients. A manifest signed for one channel must fail verification in
-the other channel.
+QA and stable public keys, private-key secrets, manifests, environments and
+release notes are separate. A manifest signed for one channel must fail in the
+other channel's client.
 
 ## Required assets
 
-Each release contains eight `.tgz` archives, four signed schema-v1 distribution
-manifests named `manifest-<distro>.json`, `SHA256SUMS`, the applicable public key, release notes, per-distro
-notices, package inventories and a corresponding-source index.
+Each release contains, for all four distributions and both architectures:
+
+- eight `.tgz` archives;
+- four signed `manifest-<distro>.json` files;
+- `SHA256SUMS`, `inventory.json`, `release-notes.md`;
+- `channel-index-<channel>.json` signed by the channel key;
+- per-image notices, package inventory, SBOM, source manifest and compliance
+  summary;
+- the channel public key, `LICENSE`, `NOTICE`, `COMPLIANCE.md`.
+
+The release notes index the compliance result; they do not replace it.
 
 ## Mandatory gates
 
-1. Tag does not already exist; releases and tags are immutable.
-2. Inventory has exactly four distros × two architectures.
-3. Size, SHA-256, distro version and ELF machine match.
-4. Every manifest signature verifies with the selected channel public key.
-5. Every manifest URL is HTTPS, immutable and points to the same bytes.
-6. QA/stable key fingerprints differ.
-7. No private-key marker exists in staged output.
-8. Notice/source compliance is `pass` for every distro.
-9. Runtime acceptance evidence is attached for both architectures.
-10. Upload is followed by HTTPS re-download and full re-verification.
+1. The version matches the channel pattern and is not already used.
+2. The source commit is reviewed and is the commit the tag points at.
+3. The configured base URLs are HTTPS and their SHA-256 values match.
+4. Archive inspection passes: no devices/FIFOs, no PRoot artifacts, required
+   executables, correct ELF machine, `/etc/os-release` identity and client size
+   limits.
+5. Every manifest verifies with the selected channel public key; the key
+   fingerprint equals `config/channels.json`.
+6. Both architecture entries, archive sizes, extracted sizes and SHA-256 values
+   match the signed payload.
+7. `SHA256SUMS` covers every required release file.
+8. Inventory matches the archives and the 4×2 matrix.
+9. Notices, package inventory, SBOM, source manifest and compliance summary
+   exist for every image.
+10. Stable requires every compliance summary `overall = pass`; QA may publish a
+    prerelease with `review` evidence but must expose the blockers.
+11. Stable promotes the exact archive bytes from an accepted QA release; it
+    must not rebuild them.
+12. The draft is created before publication and is verified from a clean
+    checkout. The signed channel index is present and matches every manifest.
+13. The published bytes are downloaded again and re-verified. Stable requires
+    the `rootfs-production` authorization gate and the `PROMOTE_STABLE` input.
+14. No private-key marker exists in any staged or published file.
+15. GitHub immutable releases and tag rules are enabled; the policy is not just
+    documentation.
 
-Any failed gate leaves no stable Release. A QA prerelease may remain only when
-clearly marked failed and its assets are not referenced by a client. Stable
-promotion always creates a new immutable tag; it never edits or overwrites an
-existing Release. Historical releases are retained.
+## Immutability
+
+Published tags and release assets are never moved, replaced or re-uploaded.
+Failed or withdrawn versions are not reused. Remediation is a new version with
+a newer `issuedAt`. See [`FAILURE-AND-ROLLBACK.md`](FAILURE-AND-ROLLBACK.md).
 
 ## Authorization
 
-Creating a GitHub Release, uploading assets, pushing this repository, changing
-client download configuration, or touching another repository requires the
-owner's explicit authorization. Production private keys are never committed.
+Creating or publishing a release, changing client download settings, moving the
+stable key or touching another repository requires the owner's explicit
+authorization. Production private keys remain offline except for the protected
+GitHub environment secret used by the signing job.
+
+## Current production verdict
+
+**Not production-ready.** The QA pipeline and tooling are in place, but the
+stable key, stable release, compliance evidence, ARM64 real-device acceptance
+and GitHub settings are still outstanding. Do not mark the repository
+production-ready until all gates above are evidenced.

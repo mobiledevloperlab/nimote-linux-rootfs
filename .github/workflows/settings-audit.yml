@@ -1,0 +1,19 @@
+name: Audit GitHub production settings
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Read-only settings audit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/check_github_settings.py

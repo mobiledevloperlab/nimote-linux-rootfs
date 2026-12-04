@@ -1,0 +1,49 @@
+name: Post-release RootFS verification
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Channel to verify
+        type: choice
+        options: [stable, qa]
+        default: stable
+        required: true
+      release_version:
+        description: Exact version (optional; newest matching release when omitted)
+        required: false
+        type: string
+      download_archives:
+        description: Download and hash every archive (otherwise use GitHub asset digests)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python3 -m pip install --disable-pip-version-check cryptography
+      - name: Verify the published release through the public client path
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ inputs.channel || 'stable' }}
+          VERSION: ${{ inputs.release_version }}
+          DOWNLOAD_ARCHIVES: ${{ inputs.download_archives }}
+        run: |
+          args=()
+          if [ "$DOWNLOAD_ARCHIVES" = "false" ]; then args+=(--no-archives); fi
+          if [ -n "$VERSION" ]; then args+=(--version "$VERSION"); fi
+          python3 -m scripts.rootfs_release verify-remote \
+            --repository "${{ github.repository }}" \
+            --channel "$CHANNEL" \
+            --public-key "keys/$CHANNEL-ed25519-public.b64" \
+            "${args[@]}"

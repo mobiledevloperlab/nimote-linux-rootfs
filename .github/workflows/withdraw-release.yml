@@ -1,0 +1,80 @@
+name: Withdraw a RootFS release
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Channel of the release
+        type: choice
+        options: [qa, stable]
+        required: true
+      release_version:
+        description: Exact version to withdraw
+        required: true
+        type: string
+      action:
+        description: Delete the Release object (works with immutable releases) or convert a mutable release to a draft
+        type: choice
+        options: [delete-release, draft]
+        required: true
+        default: delete-release
+      confirm:
+        description: Type WITHDRAW to confirm
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rootfs-withdraw-${{ inputs.channel }}-${{ inputs.release_version }}
+  cancel-in-progress: false
+
+jobs:
+  withdraw:
+    if: inputs.confirm == 'WITHDRAW'
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.channel == 'stable' && 'rootfs-production' || 'rootfs-qa' }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CHANNEL: ${{ inputs.channel }}
+      VERSION: ${{ inputs.release_version }}
+      ACTION: ${{ inputs.action }}
+    steps:
+      - name: Resolve the tag
+        run: |
+          case "$CHANNEL" in
+            qa) echo "TAG=qa-rootfs-$VERSION" >> "$GITHUB_ENV" ;;
+            stable) echo "TAG=rootfs-$VERSION" >> "$GITHUB_ENV" ;;
+            *) echo "unsupported channel" >&2; exit 2 ;;
+          esac
+      - name: Withdraw without moving or deleting the immutable tag
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            echo "$TAG does not exist" >&2
+            exit 2
+          fi
+          immutable="$(gh api "repos/${{ github.repository }}/releases/tags/$TAG" --jq '.immutable' 2>/dev/null || echo false)"
+          case "$ACTION" in
+            delete-release)
+              # Deleting the Release object makes it disappear from the Releases
+              # API, so the client immediately stops selecting it. The Git tag
+              # is retained for audit and the version remains reserved.
+              gh release delete "$TAG" --yes --cleanup-tag=false
+              if gh release view "$TAG" >/dev/null 2>&1; then
+                echo "Release object still exists" >&2
+                exit 2
+              fi
+              ;;
+            draft)
+              if [ "$immutable" = true ]; then
+                echo "Immutable releases cannot be converted to drafts." >&2
+                echo "Use delete-release; the client will stop seeing the release." >&2
+                exit 2
+              fi
+              gh release edit "$TAG" --draft
+              test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
+              ;;
+            *) echo "unsupported action" >&2; exit 2 ;;
+          esac
+          echo "Withdrawn $TAG. The Git tag is retained; never reuse this version." >> "$GITHUB_STEP_SUMMARY"

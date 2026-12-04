@@ -1,0 +1,160 @@
+name: Build RootFS candidate matrix
+
+on:
+  workflow_call:
+    inputs:
+      release_version:
+        required: true
+        type: string
+      channel:
+        required: true
+        type: string
+      source_commit:
+        required: true
+        type: string
+    outputs:
+      version:
+        description: Normalized release version
+        value: ${{ jobs.plan.outputs.version }}
+      tag:
+        description: Release tag
+        value: ${{ jobs.plan.outputs.tag }}
+      epoch:
+        description: Source-commit epoch used for deterministic build mtimes
+        value: ${{ jobs.plan.outputs.epoch }}
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      epoch: ${{ steps.plan.outputs.epoch }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.source_commit }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Validate the source commit and produce the build matrix
+        id: plan
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          VERSION: ${{ inputs.release_version }}
+        run: |
+          python3 -m scripts.rootfs_release check-repo >/dev/null
+          python3 -m scripts.rootfs_release build-plan \
+            --channel "$CHANNEL" --version "$VERSION" > build-plan.json
+          epoch="$(git show -s --format=%ct HEAD)"
+          {
+            echo "matrix<<EOF"
+            python3 -c 'import json; from pathlib import Path; print(json.dumps({"include": json.loads(Path("build-plan.json").read_text())["include"]}))'
+            echo "EOF"
+            echo "version=$(python3 -c 'import json; from pathlib import Path; print(json.loads(Path("build-plan.json").read_text())["version"])')"
+            echo "tag=$(python3 -c 'import json; from pathlib import Path; print(json.loads(Path("build-plan.json").read_text())["tag"])')"
+            echo "epoch=$epoch"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.source_commit }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Build pinned PRoot 5.4
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential libtalloc-dev libseccomp-dev
+          curl -fsSL -o /tmp/proot-5.4.0.tar.gz \
+            https://github.com/proot-me/proot/archive/refs/tags/v5.4.0.tar.gz
+          echo "29248aac2a7ce10c3bd5ee5602742ec33b2532310ff9cf73b79f3c133e5a5f68  /tmp/proot-5.4.0.tar.gz" \
+            | sha256sum -c -
+          tar -xzf /tmp/proot-5.4.0.tar.gz -C "$RUNNER_TEMP"
+          make -C "$RUNNER_TEMP/proot-5.4.0/src" -j"$(nproc)" proot
+          echo "PROOT=$RUNNER_TEMP/proot-5.4.0/src/proot" >> "$GITHUB_ENV"
+      - name: Install pinned QEMU 8.2 for arm64 builds
+        if: matrix.arch == 'arm64'
+        env:
+          QEMU_USER_STATIC_VERSION: "1:8.2.2+ds-0ubuntu1.18"
+          QEMU_AARCH64_SHA256: "e4f8d99e9ff69c3cefffab71cee358ce2af1ecba1282d04c3eeb44ef76f5a71e"
+        run: |
+          sudo apt-get install -y --no-install-recommends \
+            "qemu-user-static=$QEMU_USER_STATIC_VERSION"
+          test "$(qemu-aarch64-static --version | head -n1)" = \
+            "qemu-aarch64 version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.18)"
+          echo "$QEMU_AARCH64_SHA256  $(command -v qemu-aarch64-static)" | sha256sum -c -
+          echo "QEMU_AARCH64=$(command -v qemu-aarch64-static)" >> "$GITHUB_ENV"
+      - name: Install pinned QEMU 10 for Kali arm64
+        if: matrix.distro == 'kali' && matrix.arch == 'arm64'
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/qemu-user-10.deb" \
+            https://deb.debian.org/debian/pool/main/q/qemu/qemu-user_10.0.13+ds-0+deb13u1_amd64.deb
+          echo "ca6ede739327a20ae5a3498230c8a3a9a072c586e131bc6bcc1201eb1725e336  $RUNNER_TEMP/qemu-user-10.deb" \
+            | sha256sum -c -
+          dpkg-deb -x "$RUNNER_TEMP/qemu-user-10.deb" "$RUNNER_TEMP/qemu-user-10"
+          echo "73cc2584f119f9e74c85c0a8549dbb6fd104ae3897a06a7500797f9e5b4d0943  $RUNNER_TEMP/qemu-user-10/usr/bin/qemu-aarch64" \
+            | sha256sum -c -
+          test "$("$RUNNER_TEMP/qemu-user-10/usr/bin/qemu-aarch64" --version | head -n1)" = \
+            "qemu-aarch64 version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)"
+          echo "QEMU_AARCH64=$RUNNER_TEMP/qemu-user-10/usr/bin/qemu-aarch64" >> "$GITHUB_ENV"
+      - name: Build ${{ matrix.distro }}/${{ matrix.arch }}
+        env:
+          SOURCE_DATE_EPOCH: ${{ needs.plan.outputs.epoch }}
+        run: |
+          bash scripts/build/build-rootfs.sh \
+            --distro "${{ matrix.distro }}" \
+            --arch "${{ matrix.arch }}" \
+            --version "${{ matrix.version }}" \
+            --release-version "${{ needs.plan.outputs.version }}" \
+            --base-url "${{ matrix.base_url }}" \
+            --base-sha256 "${{ matrix.base_sha256 }}" \
+            --rootfs-version "${{ matrix.rootfs_version }}" \
+            --output "out/archive" \
+            --work "work/${{ matrix.distro }}-${{ matrix.arch }}"
+      - name: Generate notices, SBOM and source mapping
+        env:
+          SOURCE_DATE_EPOCH: ${{ needs.plan.outputs.epoch }}
+        run: |
+          python3 -m scripts.rootfs_release compliance \
+            --archive "out/archive/${{ matrix.archive }}" \
+            --distro "${{ matrix.distro }}" \
+            --arch "${{ matrix.arch }}" \
+            --release-version "${{ needs.plan.outputs.version }}" \
+            --output-dir out/evidence
+      - name: Resolve Alpine aports source mapping
+        if: matrix.aports_tag != ''
+        run: |
+          python3 -m scripts.rootfs_release enrich-alpine \
+            --source-manifest "out/evidence/source-manifest-${{ matrix.distro }}-${{ matrix.arch }}.json" \
+            --packages "out/evidence/packages-${{ matrix.distro }}-${{ matrix.arch }}.json" \
+            --tag "${{ matrix.aports_tag }}"
+      - name: Upload archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: rootfs-archive-${{ matrix.distro }}-${{ matrix.arch }}
+          if-no-files-found: error
+          retention-days: 7
+          path: out/archive/
+      - name: Upload evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: rootfs-evidence-${{ matrix.distro }}-${{ matrix.arch }}
+          if-no-files-found: error
+          retention-days: 7
+          path: out/evidence/

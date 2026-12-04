@@ -4,9 +4,16 @@
 *.tar.gz
 *.tar.xz
 *.tar.zst
-dist/
-staging/
-published/
+/dist/
+/staging/
+/published/
+/build/
+/out/
+/work/
+.venv/
+.coverage
+*.log
+*.part
 
 # Private keys are forbidden regardless of name.
 *.key

@@ -1,46 +1,164 @@
-name: Create QA draft release
+name: QA RootFS prerelease
 
 on:
   push:
     tags:
       - "qa-rootfs-r*"
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: Exact QA version, for example r2026.12.03.1
+        required: true
+        type: string
+      source_commit:
+        description: Commit to build (defaults to the dispatched revision)
+        required: false
+        type: string
+      min_app_version_code:
+        description: Minimum NimoteCode versionCode
+        required: true
+        default: "70"
+        type: string
+      confirm:
+        description: Type BUILD_QA to authorize a pre-release
+        required: true
+        type: string
 
 permissions:
   contents: write
+  actions: read
+
+concurrency:
+  group: rootfs-qa-${{ inputs.release_version || github.ref_name }}
+  cancel-in-progress: false
 
 jobs:
-  draft:
+  build:
+    if: github.event_name == 'push' || inputs.confirm == 'BUILD_QA'
+    uses: ./.github/workflows/rootfs-build.yml
+    with:
+      release_version: ${{ inputs.release_version || github.ref_name }}
+      channel: qa
+      source_commit: ${{ inputs.source_commit || github.sha }}
+  publish:
+    needs: build
+    if: github.event_name == 'push' || inputs.confirm == 'BUILD_QA'
     runs-on: ubuntu-latest
+    environment: rootfs-qa
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.build.outputs.tag }}
+      VERSION: ${{ needs.build.outputs.version }}
+      SOURCE_COMMIT: ${{ inputs.source_commit || github.sha }}
+      MIN_APP_VERSION_CODE: ${{ inputs.min_app_version_code || '70' }}
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: ${{ inputs.source_commit || github.sha }}
+          fetch-depth: 0
           persist-credentials: false
-      - name: Validate QA tag and repository metadata
-        run: |
-          [[ "$GITHUB_REF_NAME" =~ ^qa-rootfs-r[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]+$ ]] || exit 2
-          python3 scripts/check_repository.py
-      - name: Refuse an existing release
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python3 -m pip install --disable-pip-version-check cryptography
+      - name: Collect build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: rootfs-archive-*
+          path: dist/archives
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: rootfs-evidence-*
+          path: dist/evidence
+          merge-multiple: true
+      - name: Import the QA signing key
         env:
-          GH_TOKEN: ${{ github.token }}
+          ROOTFS_QA_ED25519_PRIVATE_KEY_B64: ${{ secrets.ROOTFS_QA_ED25519_PRIVATE_KEY_B64 }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            echo "Release already exists; immutable QA tags cannot be reused" >&2
+          test -n "$ROOTFS_QA_ED25519_PRIVATE_KEY_B64" || {
+            echo "ROOTFS_QA_ED25519_PRIVATE_KEY_B64 is not configured" >&2
+            exit 2
+          }
+          umask 077
+          printf '%s' "$ROOTFS_QA_ED25519_PRIVATE_KEY_B64" > "$RUNNER_TEMP/qa.key"
+          chmod 600 "$RUNNER_TEMP/qa.key"
+          derived="$(python3 -m scripts.rootfs_release private-public --private-key "$RUNNER_TEMP/qa.key" \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["publicKeyBase64"])')"
+          committed="$(tr -d '\n' < keys/qa-ed25519-public.b64)"
+          test "$derived" = "$committed" || {
+            echo "QA signing secret does not match keys/qa-ed25519-public.b64" >&2
+            exit 2
+          }
+      - name: Assemble and sign the QA release
+        run: |
+          mkdir -p dist/release
+          cp dist/archives/*.tgz dist/release/
+          cp dist/evidence/* dist/release/
+          cp keys/qa-ed25519-public.b64 LICENSE NOTICE docs/COMPLIANCE.md dist/release/
+          issued_at="$(date -u +%s)"
+          python3 -m scripts.rootfs_release build-manifests \
+            --channel qa --version "$VERSION" --issued-at "$issued_at" \
+            --base-url "https://github.com/${{ github.repository }}/releases/download/$TAG" \
+            --min-app-version-code "$MIN_APP_VERSION_CODE" \
+            --metadata-dir dist/archives/metadata \
+            --archive-dir dist/archives \
+            --output-dir dist/release \
+            --private-key "$RUNNER_TEMP/qa.key"
+          python3 -m scripts.rootfs_release build-inventory \
+            --release-dir dist/release --metadata-dir dist/archives/metadata \
+            --channel qa --version "$VERSION"
+          python3 -m scripts.rootfs_release build-channel-index \
+            --release-dir dist/release --channel qa --version "$VERSION" \
+            --tag "$TAG" --public-key keys/qa-ed25519-public.b64 \
+            --private-key "$RUNNER_TEMP/qa.key"
+          python3 -m scripts.rootfs_release render-notes \
+            --channel qa --version "$VERSION" \
+            --compliance-dir dist/release --output dist/release/release-notes.md
+          (cd dist/release && sha256sum $(find . -maxdepth 1 -type f ! -name SHA256SUMS -printf '%f\n' | sort) > SHA256SUMS)
+          python3 -m scripts.rootfs_release verify-release \
+            --dir dist/release --channel qa --version "$VERSION" \
+            --public-key keys/qa-ed25519-public.b64 \
+            --repository "${{ github.repository }}" \
+            --require-channel-index
+      - name: Refuse to reuse an existing release or a different tag target
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; immutable tags cannot be reused" >&2
             exit 2
           fi
-      - name: Create metadata-only QA draft
-        env:
-          GH_TOKEN: ${{ github.token }}
+          git fetch --tags --force
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            test "$(git rev-list -n1 "refs/tags/$TAG")" = "$SOURCE_COMMIT" || {
+              echo "Tag $TAG already points to another commit" >&2
+              exit 2
+            }
+            echo "TAG_EXISTS=true" >> "$GITHUB_ENV"
+          else
+            echo "TAG_EXISTS=false" >> "$GITHUB_ENV"
+          fi
+      - name: Create the reviewed QA draft
         run: |
-          version="${GITHUB_REF_NAME#qa-rootfs-}"
-          mkdir -p upload
-          for distro in ubuntu debian alpine kali; do
-            cp "manifests/qa/$version/$distro/manifest.json" "upload/manifest-$distro.json"
-          done
-          cp keys/qa-ed25519-public.b64 keys/qa-ed25519-public.sha256 \
-             inventory/assets.json docs/AUDIT-2026-12-02.md \
-             docs/COMPLIANCE.md LICENSE NOTICE upload/
-          gh release create "$GITHUB_REF_NAME" --draft \
-            --title "Nimote RootFS QA $version" \
-            --notes-file "docs/QA-$version.md" upload/*
-
-          test "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = true
+          target_args=()
+          if [ "$TAG_EXISTS" != true ]; then target_args+=(--target "$SOURCE_COMMIT"); fi
+          gh release create "$TAG" --draft \
+            "${target_args[@]}" \
+            --title "Nimote RootFS QA $VERSION" \
+            --notes-file dist/release/release-notes.md \
+            dist/release/*
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
+      - name: Publish the QA prerelease
+        run: |
+          gh release edit "$TAG" --draft=false --prerelease
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = false
+          test "$(gh release view "$TAG" --json isPrerelease --jq .isPrerelease)" = true
+      - name: Re-download and verify the published bytes
+        run: |
+          python3 -m scripts.rootfs_release verify-remote \
+            --repository "${{ github.repository }}" \
+            --channel qa --version "$VERSION" \
+            --public-key keys/qa-ed25519-public.b64 \
+            --require-compliance-assets --require-channel-index
+      - name: Remove the signing key from the runner
+        if: always()
+        run: rm -f -- "$RUNNER_TEMP/qa.key"

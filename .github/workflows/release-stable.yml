@@ -1,0 +1,171 @@
+name: Promote a QA release to Stable
+
+on:
+  workflow_dispatch:
+    inputs:
+      qa_version:
+        description: QA version already accepted on device (rYYYY.MM.DD.N)
+        required: true
+        type: string
+      stable_version:
+        description: New stable version (rYYYY.MM.DD)
+        required: true
+        type: string
+      confirm:
+        description: Type PROMOTE_STABLE to authorize signing and release
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: rootfs-stable-${{ inputs.stable_version }}
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    if: inputs.confirm == 'PROMOTE_STABLE'
+    runs-on: ubuntu-latest
+    environment: rootfs-production
+    env:
+      GH_TOKEN: ${{ github.token }}
+      QA_VERSION: ${{ inputs.qa_version }}
+      STABLE_VERSION: ${{ inputs.stable_version }}
+      QA_TAG: qa-rootfs-${{ inputs.qa_version }}
+      STABLE_TAG: rootfs-${{ inputs.stable_version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python3 -m pip install --disable-pip-version-check cryptography
+      - name: Require the verified stable key
+        run: |
+          test -s keys/stable-ed25519-public.b64 || {
+            echo "Stable public key is not provisioned; refusing to promote" >&2
+            exit 2
+          }
+          python3 -m scripts.rootfs_release public-fingerprint \
+            --public-key keys/stable-ed25519-public.b64
+      - name: Validate the QA release and immutable names
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          qa = os.environ["QA_VERSION"]
+          stable = os.environ["STABLE_VERSION"]
+          assert re.fullmatch(r"r[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]+", qa), qa
+          assert re.fullmatch(r"r[0-9]{4}\.[0-9]{2}\.[0-9]{2}", stable), stable
+          info = json.loads(subprocess.check_output(
+              ["gh", "release", "view", os.environ["QA_TAG"], "--json",
+               "isDraft,isPrerelease,tagName"], text=True))
+          assert info["isDraft"] is False, "QA source release is a draft"
+          assert info["isPrerelease"] is True, "QA source release is not a prerelease"
+          PY
+          git fetch --tags --force
+          SOURCE_COMMIT="$(git rev-list -n1 "$QA_TAG")"
+          test -n "$SOURCE_COMMIT"
+          echo "SOURCE_COMMIT=$SOURCE_COMMIT" >> "$GITHUB_ENV"
+          if gh release view "$STABLE_TAG" >/dev/null 2>&1; then
+            echo "Stable release $STABLE_TAG already exists" >&2
+            exit 2
+          fi
+          if git rev-parse -q --verify "refs/tags/$STABLE_TAG" >/dev/null; then
+            echo "Stable tag $STABLE_TAG already exists" >&2
+            exit 2
+          fi
+      - name: Import the stable signing key
+        env:
+          ROOTFS_STABLE_ED25519_PRIVATE_KEY_B64: ${{ secrets.ROOTFS_STABLE_ED25519_PRIVATE_KEY_B64 }}
+        run: |
+          test -n "$ROOTFS_STABLE_ED25519_PRIVATE_KEY_B64" || {
+            echo "ROOTFS_STABLE_ED25519_PRIVATE_KEY_B64 is not configured" >&2
+            exit 2
+          }
+          umask 077
+          printf '%s' "$ROOTFS_STABLE_ED25519_PRIVATE_KEY_B64" > "$RUNNER_TEMP/stable.key"
+          chmod 600 "$RUNNER_TEMP/stable.key"
+          python3 -m scripts.rootfs_release check-key \
+            --channel stable --private-key "$RUNNER_TEMP/stable.key"
+      - name: Download and verify the accepted QA artifacts
+        run: |
+          mkdir -p qa
+          gh release download "$QA_TAG" --dir qa
+          python3 -m scripts.rootfs_release verify-release \
+            --dir qa --channel qa --version "$QA_VERSION" \
+            --public-key keys/qa-ed25519-public.b64 \
+            --repository "${{ github.repository }}" \
+            --require-compliance --require-channel-index
+      - name: Re-sign the exact QA archive bytes for Stable
+        run: |
+          mkdir -p dist/release
+          cp qa/*.tgz dist/release/
+          cp qa/THIRD_PARTY_NOTICES-* qa/packages-* qa/source-manifest-* \
+             qa/sbom-* qa/compliance-* dist/release/
+          cp qa/LICENSE qa/NOTICE qa/COMPLIANCE.md dist/release/
+          cp keys/stable-ed25519-public.b64 dist/release/
+          issued_at="$(date -u +%s)"
+          python3 -m scripts.rootfs_release promote-manifests \
+            --qa-dir qa --qa-version "$QA_VERSION" \
+            --stable-version "$STABLE_VERSION" --issued-at "$issued_at" \
+            --base-url "https://github.com/${{ github.repository }}/releases/download/$STABLE_TAG" \
+            --qa-public-key keys/qa-ed25519-public.b64 \
+            --private-key "$RUNNER_TEMP/stable.key" \
+            --output-dir dist/release
+          python3 -m scripts.rootfs_release build-inventory-from-manifests \
+            --release-dir dist/release --channel stable --version "$STABLE_VERSION" \
+            --public-key keys/stable-ed25519-public.b64
+      - name: Generate corresponding-source bundles from QA evidence
+        run: |
+          for distro in ubuntu debian alpine kali; do
+            python3 -m scripts.rootfs_release source-bundle \
+              --source-manifest "dist/release/source-manifest-$distro-arm64.json" \
+              --source-manifest "dist/release/source-manifest-$distro-amd64.json" \
+              --output-dir dist/sources --name "SOURCE-BUNDLE-$distro" \
+              --repository "${{ github.repository }}"
+            cp "dist/sources/SOURCE-BUNDLE-$distro.tar.gz" dist/release/
+            cp "dist/sources/SOURCE-BUNDLE-$distro.source-delivery.json" \
+               "dist/release/source-delivery-$distro.json"
+          done
+      - name: Sign the stable channel index
+        run: |
+          python3 -m scripts.rootfs_release build-channel-index \
+            --release-dir dist/release --channel stable --version "$STABLE_VERSION" \
+            --tag "$STABLE_TAG" --public-key keys/stable-ed25519-public.b64 \
+            --private-key "$RUNNER_TEMP/stable.key"
+          python3 -m scripts.rootfs_release render-notes \
+            --channel stable --version "$STABLE_VERSION" \
+            --compliance-dir dist/release --output dist/release/release-notes.md
+          (cd dist/release && sha256sum $(find . -maxdepth 1 -type f ! -name SHA256SUMS -printf '%f\n' | sort) > SHA256SUMS)
+          python3 -m scripts.rootfs_release verify-release \
+            --dir dist/release --channel stable --version "$STABLE_VERSION" \
+            --public-key keys/stable-ed25519-public.b64 \
+            --repository "${{ github.repository }}" \
+            --require-compliance --require-source-bundles --require-channel-index
+      - name: Create the stable draft from the QA commit
+        run: |
+          gh release create "$STABLE_TAG" --draft \
+            --target "$SOURCE_COMMIT" \
+            --title "Nimote RootFS Stable $STABLE_VERSION" \
+            --notes-file dist/release/release-notes.md \
+            dist/release/*
+          test "$(gh release view "$STABLE_TAG" --json isDraft --jq .isDraft)" = true
+      - name: Publish the stable release
+        run: |
+          gh release edit "$STABLE_TAG" --draft=false --prerelease=false
+          test "$(gh release view "$STABLE_TAG" --json isDraft --jq .isDraft)" = false
+          test "$(gh release view "$STABLE_TAG" --json isPrerelease --jq .isPrerelease)" = false
+      - name: Re-download and verify the published stable bytes
+        run: |
+          python3 -m scripts.rootfs_release verify-remote \
+            --repository "${{ github.repository }}" \
+            --channel stable --version "$STABLE_VERSION" \
+            --public-key keys/stable-ed25519-public.b64 \
+            --require-compliance-assets --require-source-bundles --require-channel-index
+      - name: Remove the signing key from the runner
+        if: always()
+        run: rm -f -- "$RUNNER_TEMP/stable.key"
