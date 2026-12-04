@@ -19,6 +19,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from scripts.rootfs_release.archive import inspect_archive
 from scripts.rootfs_release.common import (
     ROOT,
+    ReleaseError,
     archive_name,
     canonical,
     load_configs,
@@ -171,7 +172,14 @@ class ArchiveTests(unittest.TestCase):
 
 class ReleaseTests(unittest.TestCase):
     def test_full_release_verification(self) -> None:
+        self._verify_scope(("ubuntu", "debian", "alpine", "kali"))
+
+    def test_single_distribution_and_reject_out_of_scope_archive(self) -> None:
+        self._verify_scope(("debian",))
+
+    def _verify_scope(self, distros: tuple[str, ...]) -> None:
         config = load_configs(ROOT)
+        config["distributions"] = {name: config["distributions"][name] for name in distros}
         # This test uses an ephemeral key, so it must not compare against the
         # committed production fingerprint.
         config["channels"]["qa"]["publicKeyFingerprintSha256"] = ""
@@ -185,7 +193,7 @@ class ReleaseTests(unittest.TestCase):
             release = root / "release"
             for directory in (archives, metadata_dir, evidence, release):
                 directory.mkdir(parents=True, exist_ok=True)
-            for distro in ("ubuntu", "debian", "alpine", "kali"):
+            for distro in distros:
                 for architecture in ("arm64", "amd64"):
                     path = archives / archive_name(config, distro, architecture)
                     path.write_bytes(os.urandom(256))
@@ -209,7 +217,7 @@ class ReleaseTests(unittest.TestCase):
             build_inventory(release, metadata_dir, config, "qa", version)
             (release / "release-notes.md").write_text(
                 f"# QA {version}\nRelease: qa-rootfs-{version}\n")
-            for distro in ("ubuntu", "debian", "alpine", "kali"):
+            for distro in distros:
                 for architecture in ("arm64", "amd64"):
                     manifest = load_json(release / f"manifest-{distro}.json")
                     payload = verify_envelope(manifest, private.public_key())
@@ -246,7 +254,12 @@ class ReleaseTests(unittest.TestCase):
             report = verify_release(release, config, "qa", version, public_key_path,
                                     repository="example/repo", require_compliance=True,
                                     require_channel_index=True)
-            self.assertEqual(report["distributions"], 4)
+            self.assertEqual(report["distributions"], len(distros))
+            if "alpine" not in distros:
+                (release / "alpine-minimal-arm64.tgz").write_bytes(b"out of scope")
+                with self.assertRaisesRegex(ReleaseError, "archive scope mismatch"):
+                    verify_release(release, config, "qa", version, public_key_path,
+                                   repository="example/repo", require_compliance=True)
 
 
 class PromotionTests(unittest.TestCase):

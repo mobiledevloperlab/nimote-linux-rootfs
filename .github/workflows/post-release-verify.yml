@@ -13,6 +13,11 @@ on:
         description: Exact version (optional; newest matching release when omitted)
         required: false
         type: string
+      distribution:
+        description: Match the published tag scope (all is for historical verification)
+        type: choice
+        options: [core, ubuntu, debian, kali, all]
+        default: core
       download_archives:
         description: Download and hash every archive (otherwise use GitHub asset digests)
         type: boolean
@@ -34,7 +39,7 @@ jobs:
       - run: python3 -m pip install --disable-pip-version-check cryptography
       - name: Verify the published release through the public client path
         env:
-          GH_TOKEN: ${{ github.token }}
+          DISTROS: ${{ (inputs.distribution == 'core' && 'ubuntu,debian,kali') || (inputs.distribution == 'all' && 'ubuntu,debian,alpine,kali') || inputs.distribution }}
           CHANNEL: ${{ inputs.channel || 'stable' }}
           VERSION: ${{ inputs.release_version }}
           DOWNLOAD_ARCHIVES: ${{ inputs.download_archives }}
@@ -42,7 +47,7 @@ jobs:
           args=()
           if [ "$DOWNLOAD_ARCHIVES" = "false" ]; then args+=(--no-archives); fi
           if [ -n "$VERSION" ]; then args+=(--version "$VERSION"); fi
-          python3 -m scripts.rootfs_release verify-remote \
+          python3 -m scripts.rootfs_release --distros "$DISTROS" verify-remote \
             --repository "${{ github.repository }}" \
             --channel "$CHANNEL" \
             --public-key "keys/$CHANNEL-ed25519-public.b64" \
