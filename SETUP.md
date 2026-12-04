@@ -23,7 +23,8 @@ SSH 可推送和触发 CI；`gh` 的 HTTPS 认证另外用于手动 dispatch、�
 **只设置这两个 Environment Secrets：**
 
 ```bash
-# 已有 QA 私钥；必须与 keys/qa-ed25519-public.b64 匹配，不能用新 QA 钥匙替代。
+# 当前 QA 私钥；必须与 keys/qa-ed25519-public.b64 匹配。
+# 旧 QA 公钥保留在 keys/qa-ed25519-public-legacy.b64，仅用于历史 manifest 验签。
 python3 -m scripts.rootfs_release check-key --channel qa --private-key "$QA_PRIVATE_KEY_FILE"
 gh secret set ROOTFS_QA_ED25519_PRIVATE_KEY_B64 -R "$repo" --env rootfs-qa < "$QA_PRIVATE_KEY_FILE"
 
@@ -38,7 +39,7 @@ gh secret set ROOTFS_STABLE_ED25519_PRIVATE_KEY_B64 -R "$repo" --env rootfs-prod
 python3 scripts/check_github_settings.py --repository "$repo"
 ```
 
-私钥文件须 `0600`。工具接受 PEM 或 32 字节原始种子的 Base64。做两份加密离线备份；不用 `-b`，不把私钥放进 Git、日志、Artifact 或聊天。轮换时先安排客户端更换信任公钥，保留历史验签公钥，再撤销旧 Secret。设置审计脚本不覆盖全部字段；核对 Settings 界面中的规则和 Environment 限制。
+私钥文件须 `0600`。工具接受 PEM 或 32 字节原始种子的 Base64。做两份加密离线备份；不用 `-b`，不把私钥放进 Git、日志、Artifact 或聊天。轮换时必须保留历史验签公钥（`keys/qa-ed25519-public-legacy.b64`），并同步更新客户端信任集合；旧客户端仍只信任旧 key，必须发布新客户端后才能验证新 QA。设置审计脚本不覆盖全部字段；核对 Settings 界面中的规则和 Environment 限制。
 
 ## 实际 CI（不发布）
 

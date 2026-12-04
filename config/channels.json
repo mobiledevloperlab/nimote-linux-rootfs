@@ -8,12 +8,18 @@
       "githubPrerelease": true,
       "requiresApproval": false,
       "publicKey": "keys/qa-ed25519-public.b64",
-      "publicKeyFingerprintSha256": "9eb9f82652b3e3847f7c6561999131bb061e013304ec863a4f6eb34b10d3f2de",
+      "publicKeyFingerprintSha256": "b899499df57778d1a24fb288c04db627f506cac8d09bbf77f65b77e0e337f015",
       "privateKeySecret": "ROOTFS_QA_ED25519_PRIVATE_KEY_B64",
       "githubEnvironment": "rootfs-qa",
       "signingEnvironment": "rootfs-qa",
       "publishEnvironment": "rootfs-qa",
-      "releaseNotesPrefix": "QA"
+      "releaseNotesPrefix": "QA",
+      "legacyPublicKeys": [
+        {
+          "path": "keys/qa-ed25519-public-legacy.b64",
+          "fingerprintSha256": "9eb9f82652b3e3847f7c6561999131bb061e013304ec863a4f6eb34b10d3f2de"
+        }
+      ]
     },
     "stable": {
       "tagPrefix": "rootfs-",

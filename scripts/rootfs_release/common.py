@@ -286,6 +286,17 @@ def validate_configs(distributions: dict, channels: dict) -> None:
         require(spec.get("publicKeyFingerprintSha256", "") == "" or
                 bool(HEX64_RE.fullmatch(spec["publicKeyFingerprintSha256"])),
                 f"{channel} publicKeyFingerprintSha256 is invalid")
+        legacy = spec.get("legacyPublicKeys", [])
+        require(isinstance(legacy, list), f"{channel} legacyPublicKeys must be a list")
+        for entry in legacy:
+            require(isinstance(entry, dict), f"{channel} legacy public key must be an object")
+            require(str(entry.get("path", "")).startswith("keys/"),
+                    f"{channel} legacy public key must live under keys/")
+            require(entry.get("path") != spec["publicKey"],
+                    f"{channel} legacy public key must differ from the current key path")
+            fingerprint = entry.get("fingerprintSha256", "")
+            require(fingerprint == "" or bool(HEX64_RE.fullmatch(fingerprint)),
+                    f"{channel} legacy public key fingerprint is invalid")
 
     require(channels["channels"]["qa"]["publicKey"] !=
             channels["channels"]["stable"]["publicKey"],
