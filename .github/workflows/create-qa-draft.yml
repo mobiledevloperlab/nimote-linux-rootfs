@@ -115,7 +115,10 @@ jobs:
           python3 -m scripts.rootfs_release render-notes \
             --channel qa --version "$VERSION" \
             --compliance-dir dist/release --output dist/release/release-notes.md
-          (cd dist/release && sha256sum $(find . -maxdepth 1 -type f ! -name SHA256SUMS -printf '%f\n' | sort) > SHA256SUMS)
+          sums_file="$(mktemp)"
+          (cd dist/release && find . -maxdepth 1 -type f ! -name SHA256SUMS -printf '%f\0' \
+            | sort -z | xargs -0 sha256sum) > "$sums_file"
+          mv "$sums_file" dist/release/SHA256SUMS
           python3 -m scripts.rootfs_release verify-release \
             --dir dist/release --channel qa --version "$VERSION" \
             --public-key keys/qa-ed25519-public.b64 \

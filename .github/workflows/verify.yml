@@ -24,7 +24,7 @@ jobs:
       - name: Validate repository policy, keys, inventory and signed manifests
         run: python3 -m scripts.rootfs_release check-repo
       - name: Compile Python tools
-        run: python3 -m py_compile $(git ls-files '*.py')
+        run: git ls-files -z '*.py' | xargs -0 python3 -m py_compile
       - name: Run release-tooling unit tests
         run: python3 -m unittest discover -s tests -v
       - uses: actions/setup-go@v5
