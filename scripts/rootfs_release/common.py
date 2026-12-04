@@ -297,6 +297,12 @@ def validate_configs(distributions: dict, channels: dict) -> None:
             fingerprint = entry.get("fingerprintSha256", "")
             require(fingerprint == "" or bool(HEX64_RE.fullmatch(fingerprint)),
                     f"{channel} legacy public key fingerprint is invalid")
+        legacy_versions = spec.get("legacyVersions", [])
+        require(isinstance(legacy_versions, list),
+                f"{channel} legacyVersions must be a list")
+        for version in legacy_versions:
+            require(isinstance(version, str) and bool(QA_VERSION_RE.fullmatch(version)),
+                    f"{channel} legacy version is invalid: {version}")
 
     require(channels["channels"]["qa"]["publicKey"] !=
             channels["channels"]["stable"]["publicKey"],

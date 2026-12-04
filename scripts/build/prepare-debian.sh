@@ -34,6 +34,14 @@ apt-get -o Acquire::Retries=3 update
 apt-get -o Acquire::Retries=3 -o Dpkg::Options::=--path-exclude=/usr/lib/runit-helper/runit-helper \
     install -y --no-install-recommends runit-helper || true
 rm -f /usr/lib/runit-helper/runit-helper
+# Install ucf first. Its postinst creates the state directory; on native ARM64
+# PRoot it can reset /var/lib/ucf permissions during that step, so make the
+# state writable again before openssh-server's postinst calls ucf.
+apt-get -o Acquire::Retries=3 install -y --no-install-recommends ucf
+mkdir -p /var/lib/ucf
+chmod 777 /var/lib/ucf
+touch /var/lib/ucf/hashfile /var/lib/ucf/registry
+chmod 666 /var/lib/ucf/hashfile /var/lib/ucf/registry
 apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
     bash coreutils apt dpkg openssh-server openssh-client git openssl
 

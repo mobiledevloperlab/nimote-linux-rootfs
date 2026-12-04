@@ -289,7 +289,10 @@ def check_repository(root: Path | None = None) -> dict:
             except ReleaseError as primary_error:
                 payload = None
                 matched_key = None
-                for legacy_path, legacy_key in legacy_by_channel.get(channel, []):
+                legacy_candidates = (legacy_by_channel.get(channel, [])
+                                     if version in spec.get("legacyVersions", [])
+                                     else [])
+                for legacy_path, legacy_key in legacy_candidates:
                     try:
                         payload = verify_manifest_file(
                             path, configs, channel, version, legacy_key,
