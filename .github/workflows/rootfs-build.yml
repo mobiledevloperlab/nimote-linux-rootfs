@@ -91,8 +91,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    # Native Kali ARM64 avoids current openssh-server postinst aborts under QEMU.
-    runs-on: ${{ matrix.distro == 'kali' && matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    # Native Kali/Debian ARM64 avoids QEMU user-mode memory corruption and
+    # openssh-server postinst aborts observed on x86_64 runners.
+    runs-on: ${{ matrix.arch == 'arm64' && (matrix.distro == 'kali' || matrix.distro == 'debian') && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v6
@@ -125,19 +126,6 @@ jobs:
           qemu="$RUNNER_TEMP/qemu-8/usr/bin/qemu-aarch64-static"
           echo "c01b8a0b2233ebe3b506f3275bf6c8c74f16c11e59d84cda69456eac1d37c87a  $qemu" | sha256sum -c -
           echo "QEMU_AARCH64=$qemu" >> "$GITHUB_ENV"
-      - name: Install pinned QEMU 10 for Debian arm64
-        if: matrix.arch == 'arm64' && matrix.distro == 'debian'
-        run: |
-          curl -fsSL -o "$RUNNER_TEMP/qemu-user-10.deb" \
-            https://deb.debian.org/debian/pool/main/q/qemu/qemu-user_10.0.13+ds-0+deb13u1_amd64.deb
-          echo "ca6ede739327a20ae5a3498230c8a3a9a072c586e131bc6bcc1201eb1725e336  $RUNNER_TEMP/qemu-user-10.deb" \
-            | sha256sum -c -
-          dpkg-deb -x "$RUNNER_TEMP/qemu-user-10.deb" "$RUNNER_TEMP/qemu-user-10"
-          echo "73cc2584f119f9e74c85c0a8549dbb6fd104ae3897a06a7500797f9e5b4d0943  $RUNNER_TEMP/qemu-user-10/usr/bin/qemu-aarch64" \
-            | sha256sum -c -
-          test "$("$RUNNER_TEMP/qemu-user-10/usr/bin/qemu-aarch64" --version | head -n1)" = \
-            "qemu-aarch64 version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)"
-          echo "QEMU_AARCH64=$RUNNER_TEMP/qemu-user-10/usr/bin/qemu-aarch64" >> "$GITHUB_ENV"
       - name: Build ${{ matrix.distro }}/${{ matrix.arch }}
         env:
           SOURCE_DATE_EPOCH: ${{ needs.plan.outputs.epoch }}
