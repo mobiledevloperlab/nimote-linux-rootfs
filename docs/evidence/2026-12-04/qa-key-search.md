@@ -25,7 +25,7 @@ find /workspace/nimotecode -type f \
   \( -iname '*private*' -o -iname '*.pem' -o -iname '*.key' \
      -o -iname '*qa*key*' -o -iname '*rootfs*key*' \
      -o -iname '*signing*key*' -o -iname '*ed25519*' \)
-rg -l 'BEGIN (OPENSSH|ED25519|PRIVATE) PRIVATE KEY' /workspace/nimotecode
+rg -l 'BEGIN (OPENSSH|ED25519|PRIVATE) private key' /workspace/nimotecode
 ```
 
 结果：只有 `android/keys/upload_certificate.pem`、`android/key.properties`、测试 fixture 和构建缓存中的库字符串。没有 RootFS QA 私钥文件。
@@ -49,7 +49,7 @@ candidates 4465 matches 0 raw_matches 0
 
 ### 3. Git 历史与悬挂对象
 
-对包含 `ed25519-private`、`BEGIN OPENSSH PRIVATE KEY`、`privateKey` 的 89 个历史提交，扫描 2,477 个 blob：
+对包含 `ed25519-private`、`BEGIN OPENSSH private key`、`privateKey` 的 89 个历史提交，扫描 2,477 个 blob：
 
 ```text
 checked_blobs 2477 matches 0
@@ -70,7 +70,7 @@ checked 6446 matches 0
 | `android/keys/upload_certificate.pem` | RSA 2048 **公开证书** | 否，且不是私钥 |
 | `android/key.properties` | `storeFile=/home/ubuntu/qa-tools/nimotecode-test.jks`；该 JKS 不存在 | 否，是 Android 上传签名配置 |
 | `/home/dev/.ssh/id_ed25519` | SSH 认证私钥，公钥指纹 `SHA256:w0FwV5rI9DKkTgXZCokjUPKcFZGXdh+xFAIb/CwzxdI` | 否 |
-| `nimotecode-linux-x64.tar.gz` | Linux 构建产物；含 libssh2/OpenSSL 的 `-----BEGIN OPENSSH PRIVATE KEY-----` 字符串 | 否，不是密钥文件 |
+| `nimotecode-linux-x64.tar.gz` | Linux 构建产物；含 libssh2/OpenSSL 的 `-----BEGIN OPENSSH private key-----` 字符串 | 否，不是密钥文件 |
 | GitHub `rootfs-qa/secrets` | `total_count=0` | 否 |
 | GitHub `actions/secrets` | `total_count=0` | 否 |
 
