@@ -143,7 +143,13 @@ def cmd_verify_inventory(args) -> int:
 def cmd_source_bundle(args) -> int:
     config = _config(args)
     from .common import allowed_download_hosts
-    entries = collect_entries([Path(item) for item in args.source_manifest])
+    manifests = [Path(item) for item in args.source_manifest]
+    for path in manifests:
+        packages = load_json(path).get("packages", [])
+        missing = [item["binaryPackage"] for item in packages if not item.get("sourceFiles")]
+        require(packages and not missing,
+                f"{path}: missing verified source mapping for {', '.join(missing)}")
+    entries = collect_entries(manifests)
     record = bundle(entries, Path(args.output_dir), args.name,
                     allowed_download_hosts(config, args.repository))
     print(json.dumps(record, indent=2, sort_keys=True))
@@ -231,7 +237,7 @@ def cmd_enrich_alpine(args) -> int:
     require(args.tag == apk["aportsTag"], "Alpine aports tag does not match config")
     source = enrich_alpine_manifest(
         Path(args.source_manifest), Path(args.packages),
-        apk["aportsArchive"], apk["distfilesBase"])
+        apk["aportsArchive"], apk["distfilesBase"], apk.get("aportsArchiveOverrides"))
     print(json.dumps({
         "sourceDelivery": source.get("sourceDelivery"),
         "unresolved": len(source.get("unresolvedPackages", [])),

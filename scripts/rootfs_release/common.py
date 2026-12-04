@@ -248,14 +248,18 @@ def validate_configs(distributions: dict, channels: dict) -> None:
             for repo in apk["repositories"]:
                 require(is_https(repo), f"{distro} apk repository must be HTTPS")
             require(bool(apk.get("aportsTag")), f"{distro} aports tag is required")
-            archive = apk.get("aportsArchive") or {}
-            require(is_https(archive.get("url", "")),
-                    f"{distro} aports archive URL must be HTTPS")
-            ensure_hex64(archive.get("sha256", ""),
-                         f"{distro} aports archive SHA-256")
-            require(isinstance(archive.get("size"), int) and archive["size"] > 0,
-                    f"{distro} aports archive size is invalid")
-            require(bool(archive.get("root")), f"{distro} aports archive root is required")
+            overrides = apk.get("aportsArchiveOverrides", {})
+            for origin, override in overrides.items():
+                require(bool(re.fullmatch(r"[0-9a-f]{40}", override.get("commit", ""))),
+                        f"{distro}/{origin} aports override commit is invalid")
+            for archive in [apk.get("aportsArchive") or {}, *overrides.values()]:
+                require(is_https(archive.get("url", "")),
+                        f"{distro} aports archive URL must be HTTPS")
+                ensure_hex64(archive.get("sha256", ""),
+                             f"{distro} aports archive SHA-256")
+                require(isinstance(archive.get("size"), int) and archive["size"] > 0,
+                        f"{distro} aports archive size is invalid")
+                require(bool(archive.get("root")), f"{distro} aports archive root is required")
             require(is_https(apk.get("distfilesBase", "")),
                     f"{distro} distfiles base must be HTTPS")
 
@@ -310,6 +314,8 @@ def allowed_download_hosts(config: dict, repository: str | None = None) -> tuple
                 hosts.add(url_host(repo))
             if apk.get("aportsArchive"):
                 hosts.add(url_host(apk["aportsArchive"]["url"]))
+            for override in apk.get("aportsArchiveOverrides", {}).values():
+                hosts.add(url_host(override["url"]))
             if apk.get("distfilesBase"):
                 hosts.add(url_host(apk["distfilesBase"]))
     if repository:

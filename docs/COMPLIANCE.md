@@ -34,11 +34,12 @@ when:
 4. every package maps to a source artifact with a verified hash;
 5. the per-image compliance summary is `overall = pass`.
 
-The stable draft job additionally runs `source-bundle`, downloads every mapped
-source artifact, verifies its size/hash and requires
-`SOURCE-BUNDLE-<distro>.tar.gz` plus `source-delivery-<distro>.json`. A missing
-bundle is a stable blocker. QA can publish a prerelease with `review` evidence,
-but the blockers remain visible in the asset and release notes.
+The candidate matrix generates `SOURCE-BUNDLE-<distro>.tar.gz` and
+`source-delivery-<distro>.json` from both architectures. QA carries those assets;
+Stable verifies and reuses the exact QA bundles. A missing or unresolved mapping
+blocks source-bundle generation. A `review` result remains visible and blocks
+Stable; for this acceptance run, review redistribution obligations before
+publishing any new public QA release.
 
 Anything else is `review`, with the blockers listed in the summary. The stable
 workflow must fail rather than publish `review` evidence.
@@ -49,7 +50,7 @@ workflow must fail rather than publish `review` evidence.
 | --- | --- | --- | --- |
 | Ubuntu 24.04 | legacy QA has per-ABI notices and an Ubuntu source manifest | notices/SBOM/source manifest generated from the exact image | needs a fresh build with complete evidence |
 | Debian 13 | no release-specific aggregate notice/source bundle in the legacy QA release | notices/SBOM/source manifest generated from dpkg plus deb-src URLs | needs a fresh build and source bundle |
-| Alpine 3.22 | no aggregate notice or source bundle in the legacy QA release | notices/SBOM from the APK installed DB; complete source mapping from the SHA-256-pinned `v3.22.8` aports archive and Alpine's versioned distfiles mirror | **blocked** only while the image ships no per-package licence text; the verified source bundle is complete |
+| Alpine 3.22 | no aggregate notice or source bundle in the legacy QA release | notices/SBOM from the APK installed DB; source mapping from the SHA-256-pinned `v3.22.8` aports archive, version-checked APKBUILDs, pinned commit overrides and Alpine's versioned distfiles mirror | **blocked**: the tested images ship no per-package licence texts; see the [package audit](evidence/2026-12-04/alpine-license-audit.md) and [acceptance report](PRODUCTION-ACCEPTANCE.md) |
 | Kali rolling | no release-specific aggregate notice/source bundle in the legacy QA release | notices/SBOM/source manifest generated from the SHA-256-pinned `kali-rolling` InRelease plus its deb-src index | needs a fresh build and source bundle |
 
 The legacy `qa-rootfs-r2026.12.02.1` release is a **public prerelease**. It is

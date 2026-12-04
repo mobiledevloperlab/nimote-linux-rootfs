@@ -49,7 +49,6 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ needs.build.outputs.tag }}
       VERSION: ${{ needs.build.outputs.version }}
-      SOURCE_COMMIT: ${{ inputs.source_commit || github.sha }}
       MIN_APP_VERSION_CODE: ${{ inputs.min_app_version_code || '70' }}
     steps:
       - uses: actions/checkout@v6
@@ -71,6 +70,11 @@ jobs:
         with:
           pattern: rootfs-evidence-*
           path: dist/evidence
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: rootfs-source-*
+          path: dist/sources
           merge-multiple: true
       - name: Import the QA signing key
         env:
@@ -94,7 +98,7 @@ jobs:
         run: |
           mkdir -p dist/release
           cp dist/archives/*.tgz dist/release/
-          cp dist/evidence/* dist/release/
+          cp dist/evidence/* dist/sources/* dist/release/
           cp keys/qa-ed25519-public.b64 LICENSE NOTICE docs/COMPLIANCE.md dist/release/
           issued_at="$(date -u +%s)"
           python3 -m scripts.rootfs_release build-manifests \
@@ -123,9 +127,11 @@ jobs:
             --dir dist/release --channel qa --version "$VERSION" \
             --public-key keys/qa-ed25519-public.b64 \
             --repository "${{ github.repository }}" \
-            --require-channel-index
+            --require-channel-index --require-source-bundles
       - name: Refuse to reuse an existing release or a different tag target
         run: |
+          SOURCE_COMMIT="$(git rev-parse HEAD)"
+          echo "SOURCE_COMMIT=$SOURCE_COMMIT" >> "$GITHUB_ENV"
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists; immutable tags cannot be reused" >&2
             exit 2
@@ -156,12 +162,14 @@ jobs:
           test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = false
           test "$(gh release view "$TAG" --json isPrerelease --jq .isPrerelease)" = true
       - name: Re-download and verify the published bytes
+        env:
+          GH_TOKEN: ""
         run: |
           python3 -m scripts.rootfs_release verify-remote \
             --repository "${{ github.repository }}" \
             --channel qa --version "$VERSION" \
             --public-key keys/qa-ed25519-public.b64 \
-            --require-compliance-assets --require-channel-index
+            --require-compliance-assets --require-channel-index --require-source-bundles
       - name: Remove the signing key from the runner
         if: always()
         run: rm -f -- "$RUNNER_TEMP/qa.key"

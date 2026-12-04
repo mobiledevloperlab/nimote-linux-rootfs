@@ -19,6 +19,7 @@ from .common import (
     fail,
     is_https,
     load_configs,
+    read_sha256sums,
     require,
     sha256_file,
     tag_for,
@@ -134,6 +135,7 @@ def verify_remote(repository: str, channel: str, public_key_path: Path,
     with tempfile.TemporaryDirectory(prefix="nimote-remote-") as temp:
         temp_dir = Path(temp)
         payloads = {}
+        verified_files = {}
         for distro in DISTRIBUTIONS:
             release = selected[distro]
             assets = {item.get("name"): item for item in release.get("assets", [])}
@@ -145,6 +147,7 @@ def verify_remote(repository: str, channel: str, public_key_path: Path,
             validate_payload(payload, config, channel, version or tag.split("-r", 1)[-1],
                              repository=repository)
             payloads[distro] = payload
+            verified_files[manifest_name] = sha256_file(manifest_path)
             for architecture in ARCHITECTURES:
                 name = archive_name(config, distro, architecture)
                 expected_size = int(payload["architectures"][architecture]["compressedSize"])
@@ -154,8 +157,9 @@ def verify_remote(repository: str, channel: str, public_key_path: Path,
                     _download(release_asset_url(repository, tag, name), target, token)
                     require(target.stat().st_size == expected_size,
                             f"published size mismatch: {name}")
-                    require(sha256_file(target) == expected_sha,
-                            f"published SHA-256 mismatch: {name}")
+                    actual_sha = sha256_file(target)
+                    require(actual_sha == expected_sha, f"published SHA-256 mismatch: {name}")
+                    verified_files[name] = actual_sha
                 else:
                     asset = assets.get(name)
                     require(asset is not None, f"release is missing archive asset: {name}")
@@ -175,14 +179,25 @@ def verify_remote(repository: str, channel: str, public_key_path: Path,
                         require(expected in assets,
                                 f"published release is missing compliance asset: {expected}")
             if require_source_bundles:
-                require(f"SOURCE-BUNDLE-{distro}.tar.gz" in assets,
-                        f"published release is missing SOURCE-BUNDLE-{distro}.tar.gz")
-                require(f"source-delivery-{distro}.json" in assets,
-                        f"published release is missing source-delivery-{distro}.json")
+                source_name = f"SOURCE-BUNDLE-{distro}.tar.gz"
+                delivery_name = f"source-delivery-{distro}.json"
+                require({source_name, delivery_name}.issubset(assets),
+                        f"published release is missing {distro} source assets")
+                if download_archives:
+                    for source_asset in (delivery_name, source_name):
+                        target = temp_dir / source_asset
+                        _download(release_asset_url(repository, tag, source_asset), target, token)
+                        verified_files[source_asset] = sha256_file(target)
+                    bundle = json.loads((temp_dir / delivery_name).read_text())["bundle"]
+                    require(bundle.get("filename") == source_name and
+                            bundle.get("size") == (temp_dir / source_name).stat().st_size and
+                            bundle.get("sha256") == verified_files[source_name],
+                            f"published source delivery mismatch: {source_name}")
         if require_channel_index:
             index_name = f"channel-index-{channel}.json"
             index_path = temp_dir / index_name
             _download(release_asset_url(repository, tag, index_name), index_path, token)
+            verified_files[index_name] = sha256_file(index_path)
             index = verify_index(index_path, config, channel, version, tag,
                                  public_key, release_dir=None)
             for distro in DISTRIBUTIONS:
@@ -198,6 +213,12 @@ def verify_remote(repository: str, channel: str, public_key_path: Path,
                     require(int(item["compressedSize"]) ==
                             int(payload_item["compressedSize"]),
                             f"channel index {distro}/{architecture} size mismatch")
+        if require_source_bundles and download_archives:
+            sums_path = temp_dir / "SHA256SUMS"
+            _download(release_asset_url(repository, tag, sums_path.name), sums_path, token)
+            sums = read_sha256sums(sums_path)
+            for name, digest in verified_files.items():
+                require(sums.get(name) == digest, f"published SHA256SUMS mismatch: {name}")
         return {
             "repository": repository,
             "channel": channel,
@@ -205,4 +226,5 @@ def verify_remote(repository: str, channel: str, public_key_path: Path,
             "distributions": len(payloads),
             "architectures": len(ARCHITECTURES),
             "downloadArchives": download_archives,
+            "verifiedSha256": verified_files,
         }

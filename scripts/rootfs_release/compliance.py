@@ -132,6 +132,7 @@ def _parse_apk_installed(text: str) -> list[dict[str, str]]:
             "sourcePackage": record.get("o", name),
             "sourceVersion": record.get("V", ""),
             "license": record.get("L", ""),
+            "aportsCommit": record.get("c", ""),
         })
     return result
 
@@ -252,12 +253,12 @@ def generate(archive: Path, distro: str, architecture: str, release_version: str
         if not packages:
             fail(f"{distro} archive has no package inventory")
     else:
-        if "usr/share/nimote/packages.tsv" in files:
-            packages = _parse_packages_tsv(
-                files["usr/share/nimote/packages.tsv"].decode("utf-8", "replace"), "apk")
-        if not packages and "lib/apk/db/installed" in files:
+        if "lib/apk/db/installed" in files:
             packages = _parse_apk_installed(
                 files["lib/apk/db/installed"].decode("utf-8", "replace"))
+        if not packages and "usr/share/nimote/packages.tsv" in files:
+            packages = _parse_packages_tsv(
+                files["usr/share/nimote/packages.tsv"].decode("utf-8", "replace"), "apk")
         if not packages:
             fail("alpine archive has no package inventory")
 

@@ -6,7 +6,8 @@ This is the planned path for the next QA release. Do not reuse
 ## A. Preconditions
 
 - [ ] `bash scripts/verify-local.sh` passes on the release commit.
-- [ ] `python3 scripts/check_github_settings.py` has no blockers.
+- [ ] `python3 scripts/check_github_settings.py --repository mobiledevloperlab/nimote-linux-rootfs` has no blockers.
+- [ ] The real GitHub Actions candidate matrix and licence-delivery review are complete; see [SETUP](../SETUP.md).
 - [ ] QA secret `ROOTFS_QA_ED25519_PRIVATE_KEY_B64` exists in `rootfs-qa`.
 - [ ] The config pins are reviewed: base URLs, snapshots, Kali `InRelease`,
       Alpine aports tag.
@@ -44,7 +45,7 @@ The workflow must produce and upload:
 - four `manifest-<distro>.json` signatures;
 - `channel-index-qa.json`;
 - `inventory.json`, `SHA256SUMS`, `release-notes.md`;
-- eight notices/SBOM/source-manifest/compliance groups;
+- eight notices/SBOM/source-manifest/compliance groups and four verified corresponding-source bundles;
 - the QA public key and Apache-2.0 licence/NOTICE.
 
 It publishes a GitHub **Pre-release** and then downloads the published assets to
@@ -96,7 +97,7 @@ x86_64 emulator. This does not replace the ARM64 device result.
 - [ ] `status.overall` is `pass` before Stable promotion.
 - [ ] Notices list the real shipped packages and licence files.
 - [ ] Source manifest maps every package to a verified source artifact.
-- [ ] Stable source bundle is generated from the QA evidence and its hashes match.
+- [ ] The Stable candidate reuses the verified QA source bundles unchanged.
 - [ ] Alpine's missing in-image licence texts are either resolved with a real
       source/licence delivery or explicitly remain a Stable blocker.
 
@@ -116,10 +117,11 @@ Only after A–D pass:
 ```text
 Workflow:  Promote a QA release to Stable
 qa_version: r2026.12.03.1
-stable_version: r2026.12.03
-confirm: PROMOTE_STABLE
+stable_version: <unused-version>
+verify_only: true
+confirm: VERIFY_STABLE
 ```
 
 The Stable workflow downloads the accepted QA archives and re-signs the
-manifests/index; it must not rebuild images. A Stable release is not authorized
-until this is explicitly confirmed by the maintainer.
+manifests/index; it must not rebuild images. Verify-only publishes neither a
+release nor a tag. A public Stable release is out of scope for this acceptance.

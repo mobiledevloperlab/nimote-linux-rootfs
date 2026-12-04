@@ -384,7 +384,7 @@ class ApkbuildTests(unittest.TestCase):
         digest = "a" * 128
         local_digest = "b" * 128
         apkbuild = (
-            "pkgname=example\npkgver=1.0\n"
+            "pkgname=example\npkgver=1.0\npkgrel=0\n"
             'source="$dynamic local.patch"\n'
             f'sha512sums="{digest}  example-1.0.tar.gz\n'
             f'    {local_digest}  local.patch"\n'
@@ -402,10 +402,13 @@ class ApkbuildTests(unittest.TestCase):
                 "size": len(data),
                 "root": "aports-test",
             }
-            packages = [{"sourcePackage": "example", "sourceVersion": "1.0"}]
+            packages = [{"sourcePackage": "example", "sourceVersion": "1.0-r0"}]
             with patch("scripts.rootfs_release.sources._request", return_value=data):
                 entries = alpine_apkbuild_sources(
                     packages, archive, "https://distfiles.example/v1")
+                packages[0]["sourceVersion"] = "1.0-r1"
+                self.assertEqual(alpine_apkbuild_sources(
+                    packages, archive, "https://distfiles.example/v1"), [])
         self.assertEqual([entry["filename"] for entry in entries],
                          ["aports.tar.gz", "example-1.0.tar.gz"])
         self.assertEqual(entries[1]["sha512"], digest)

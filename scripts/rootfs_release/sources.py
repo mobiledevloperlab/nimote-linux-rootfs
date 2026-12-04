@@ -259,16 +259,14 @@ def alpine_apkbuild_sources(
     members: dict[str, bytes] = {}
     with tarfile.open(fileobj=io.BytesIO(archive_data), mode="r:gz") as tar:
         names = {member.name for member in tar.getmembers()}
-        for repository in repositories:
-            prefix = f"{root}/{repository}/"
-            for member in tar.getmembers():
-                if not member.isfile() or not member.name.startswith(prefix):
+        for origin in {pkg.get("sourcePackage") or pkg.get("binaryPackage") for pkg in packages}:
+            for repository in repositories:
+                path = f"{root}/{repository}/{origin}/APKBUILD"
+                if path not in names:
                     continue
-                if not member.name.endswith("/APKBUILD"):
-                    continue
-                stream = tar.extractfile(member)
-                if stream is not None:
-                    members[member.name] = stream.read()
+                member = tar.getmember(path)
+                if member.isfile():
+                    members[path] = tar.extractfile(member).read()
 
     archive_entry = {
         "url": archive["url"],
@@ -281,9 +279,9 @@ def alpine_apkbuild_sources(
     for package in packages:
         origin = package.get("sourcePackage") or package.get("binaryPackage")
         version = package.get("sourceVersion") or package.get("binaryVersion")
-        if not origin or origin in seen:
+        if not origin or (origin, version) in seen:
             continue
-        seen.add(origin)
+        seen.add((origin, version))
         repository = ""
         text = ""
         for candidate in repositories:
@@ -292,7 +290,7 @@ def alpine_apkbuild_sources(
                 repository = candidate
                 text = members[path].decode("utf-8", "replace")
                 break
-        if not text:
+        if not text or version != f"{_shell_value(text, 'pkgver')}-r{_shell_value(text, 'pkgrel')}":
             continue
         package_entries = [dict(archive_entry)]
         sums_match = re.search(r"^sha512sums=(['\"])(.*?)\1\s*$", text,
@@ -320,18 +318,33 @@ def alpine_apkbuild_sources(
 
 
 def enrich_alpine_manifest(source_manifest_path: Path, packages_path: Path,
-                           archive: dict[str, Any], distfiles_base: str) -> dict:
+                           archive: dict[str, Any], distfiles_base: str,
+                           overrides: dict[str, dict] | None = None) -> dict:
     """Attach resolved aports source entries to an Alpine source manifest."""
     source = load_json(source_manifest_path)
     packages = load_json(packages_path).get("packages", [])
-    entries = alpine_apkbuild_sources(
-        packages, archive, distfiles_base)
-    by_origin: dict[str, list[dict[str, Any]]] = {}
+    overrides = overrides or {}
+    groups = {origin: [] for origin in overrides}
+    default = []
+    for package in packages:
+        origin = package["sourcePackage"]
+        if origin in overrides:
+            if package.get("aportsCommit") == overrides[origin]["commit"]:
+                groups[origin].append(package)
+        else:
+            default.append(package)
+    entries = alpine_apkbuild_sources(default, archive, distfiles_base) if default else []
+    for origin, group in groups.items():
+        if group:
+            entries.extend(alpine_apkbuild_sources(group, overrides[origin], distfiles_base))
+    by_origin: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for entry in entries:
-        by_origin.setdefault(entry.pop("sourcePackage", ""), []).append(entry)
+        key = (entry.pop("sourcePackage"), entry["sourceVersion"])
+        by_origin.setdefault(key, []).append(entry)
     unresolved = []
     for record in source.get("packages", []):
-        files = by_origin.get(record.get("sourcePackage", ""), [])
+        key = (record["sourcePackage"], record["sourceVersion"])
+        files = by_origin.get(key, [])
         record["sourceFiles"] = files
         record["sourceUrl"] = files[0]["url"] if files else record.get("sourceUrl", "")
         if not files:

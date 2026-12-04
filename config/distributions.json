@@ -156,6 +156,22 @@
             "size": 13962934,
             "root": "aports-v3.22.8"
           },
+          "aportsArchiveOverrides": {
+            "expat": {
+              "commit": "e984628726a69f707a8fa20cfa26f40ac602b5de",
+              "url": "https://gitlab.alpinelinux.org/alpine/aports/-/archive/e984628726a69f707a8fa20cfa26f40ac602b5de/aports-e984628726a69f707a8fa20cfa26f40ac602b5de.tar.gz",
+              "sha256": "48a3532223ba4e5568a250bc436f7c8bd08bbe3366290daeaa5e9e5d10178d07",
+              "size": 14022017,
+              "root": "aports-e984628726a69f707a8fa20cfa26f40ac602b5de"
+            },
+            "zstd": {
+              "commit": "6976715f48fa7f64eff750fa550f4047844b521a",
+              "url": "https://gitlab.alpinelinux.org/alpine/aports/-/archive/6976715f48fa7f64eff750fa550f4047844b521a/aports-6976715f48fa7f64eff750fa550f4047844b521a.tar.gz",
+              "sha256": "32b4afb777ed7532d53a88df86a38e7108cfab28055820174e4625afe5f43bc6",
+              "size": 14019371,
+              "root": "aports-6976715f48fa7f64eff750fa550f4047844b521a"
+            }
+          },
           "distfilesBase": "https://distfiles.alpinelinux.org/distfiles/v3.22"
         }
       }

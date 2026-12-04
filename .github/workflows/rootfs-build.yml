@@ -1,6 +1,14 @@
 name: Build RootFS candidate matrix
 
 on:
+  push:
+    tags: ["ci-rootfs-r*"]
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: Candidate QA version (rYYYY.MM.DD.N); no release is created
+        required: true
+        type: string
   workflow_call:
     inputs:
       release_version:
@@ -37,17 +45,19 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.source_commit }}
+          ref: ${{ inputs.source_commit || github.sha }}
           persist-credentials: false
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+      - run: python3 -m pip install --disable-pip-version-check cryptography
       - name: Validate the source commit and produce the build matrix
         id: plan
         env:
-          CHANNEL: ${{ inputs.channel }}
+          CHANNEL: ${{ inputs.channel || 'qa' }}
           VERSION: ${{ inputs.release_version }}
         run: |
+          VERSION="${VERSION:-${GITHUB_REF_NAME#ci-rootfs-}}"
           python3 -m scripts.rootfs_release check-repo >/dev/null
           python3 -m scripts.rootfs_release build-plan \
             --channel "$CHANNEL" --version "$VERSION" > build-plan.json
@@ -71,7 +81,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.source_commit }}
+          ref: ${{ inputs.source_commit || github.sha }}
           persist-credentials: false
       - uses: actions/setup-python@v6
         with:
@@ -145,6 +155,8 @@ jobs:
             --packages "out/evidence/packages-${{ matrix.distro }}-${{ matrix.arch }}.json" \
             --tag "${{ matrix.aports_tag }}"
       - name: Upload archive
+        # Actions artifacts in a public repo can distribute package binaries too.
+        if: matrix.distro != 'alpine'
         uses: actions/upload-artifact@v4
         with:
           name: rootfs-archive-${{ matrix.distro }}-${{ matrix.arch }}
@@ -158,3 +170,57 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           path: out/evidence/
+
+  sources:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: [ubuntu, debian, alpine, kali]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      DISTRO: ${{ matrix.distro }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.source_commit || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: rootfs-evidence-${{ matrix.distro }}-*
+          path: out/evidence
+          merge-multiple: true
+      - name: Generate corresponding-source bundle from both architectures
+        run: |
+          python3 -m scripts.rootfs_release source-bundle \
+            --source-manifest "out/evidence/source-manifest-$DISTRO-arm64.json" \
+            --source-manifest "out/evidence/source-manifest-$DISTRO-amd64.json" \
+            --output-dir out/source --name "SOURCE-BUNDLE-$DISTRO" \
+            --repository "${{ github.repository }}"
+          mv "out/source/SOURCE-BUNDLE-$DISTRO.source-delivery.json" \
+             "out/source/source-delivery-$DISTRO.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rootfs-source-${{ matrix.distro }}
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+          path: |
+            out/source/SOURCE-BUNDLE-*.tar.gz
+            out/source/source-delivery-*.json
+      - name: Collect Alpine licence and copyright audit materials
+        if: matrix.distro == 'alpine'
+        run: |
+          python3 -m scripts.audit_alpine_licenses \
+            --evidence out/evidence --sources out/source/source-files --output out/audit
+      - uses: actions/upload-artifact@v4
+        if: matrix.distro == 'alpine'
+        with:
+          name: alpine-license-audit
+          if-no-files-found: error
+          retention-days: 7
+          path: out/audit/

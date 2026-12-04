@@ -11,8 +11,12 @@ on:
         description: New stable version (rYYYY.MM.DD)
         required: true
         type: string
+      verify_only:
+        description: Verify promotion without creating a release or tag
+        type: boolean
+        default: true
       confirm:
-        description: Type PROMOTE_STABLE to authorize signing and release
+        description: VERIFY_STABLE for no-publish validation; PROMOTE_STABLE for publishing
         required: true
         type: string
 
@@ -26,7 +30,7 @@ concurrency:
 
 jobs:
   promote:
-    if: inputs.confirm == 'PROMOTE_STABLE'
+    if: (inputs.verify_only && inputs.confirm == 'VERIFY_STABLE') || (!inputs.verify_only && inputs.confirm == 'PROMOTE_STABLE')
     runs-on: ubuntu-latest
     environment: rootfs-production
     env:
@@ -50,6 +54,7 @@ jobs:
             echo "Stable public key is not provisioned; refusing to promote" >&2
             exit 2
           }
+          python3 -m scripts.rootfs_release check-repo >/dev/null
           python3 -m scripts.rootfs_release public-fingerprint \
             --public-key keys/stable-ed25519-public.b64
       - name: Validate the QA release and immutable names
@@ -99,7 +104,7 @@ jobs:
             --dir qa --channel qa --version "$QA_VERSION" \
             --public-key keys/qa-ed25519-public.b64 \
             --repository "${{ github.repository }}" \
-            --require-compliance --require-channel-index
+            --require-compliance --require-channel-index --require-source-bundles
       - name: Re-sign the exact QA archive bytes for Stable
         run: |
           mkdir -p dist/release
@@ -107,6 +112,7 @@ jobs:
           cp qa/THIRD_PARTY_NOTICES-* qa/packages-* qa/source-manifest-* \
              qa/sbom-* qa/compliance-* dist/release/
           cp qa/LICENSE qa/NOTICE qa/COMPLIANCE.md dist/release/
+          cp qa/SOURCE-BUNDLE-*.tar.gz qa/source-delivery-*.json dist/release/
           cp keys/stable-ed25519-public.b64 dist/release/
           issued_at="$(date -u +%s)"
           python3 -m scripts.rootfs_release promote-manifests \
@@ -119,18 +125,26 @@ jobs:
           python3 -m scripts.rootfs_release build-inventory-from-manifests \
             --release-dir dist/release --channel stable --version "$STABLE_VERSION" \
             --public-key keys/stable-ed25519-public.b64
-      - name: Generate corresponding-source bundles from QA evidence
+      - name: Compare all eight QA and Stable archive hashes
         run: |
-          for distro in ubuntu debian alpine kali; do
-            python3 -m scripts.rootfs_release source-bundle \
-              --source-manifest "dist/release/source-manifest-$distro-arm64.json" \
-              --source-manifest "dist/release/source-manifest-$distro-amd64.json" \
-              --output-dir dist/sources --name "SOURCE-BUNDLE-$distro" \
-              --repository "${{ github.repository }}"
-            cp "dist/sources/SOURCE-BUNDLE-$distro.tar.gz" dist/release/
-            cp "dist/sources/SOURCE-BUNDLE-$distro.source-delivery.json" \
-               "dist/release/source-delivery-$distro.json"
-          done
+          set -o pipefail
+          python3 - <<'PY' | tee archive-comparison.json
+          import json
+          from pathlib import Path
+          from scripts.rootfs_release.common import (
+              ARCHITECTURES, DISTRIBUTIONS, archive_name, load_configs, require, sha256_file,
+          )
+          config = load_configs()
+          rows = []
+          for distro in DISTRIBUTIONS:
+              for arch in ARCHITECTURES:
+                  name = archive_name(config, distro, arch)
+                  qa = sha256_file(Path('qa') / name)
+                  stable = sha256_file(Path('dist/release') / name)
+                  rows.append(dict(archive=name, qaSha256=qa, stableSha256=stable, match=qa == stable))
+          print(json.dumps(rows, indent=2))
+          require(len(rows) == 8 and all(row['match'] for row in rows), 'QA/Stable archive mismatch')
+          PY
       - name: Sign the stable channel index
         run: |
           python3 -m scripts.rootfs_release build-channel-index \
@@ -149,7 +163,13 @@ jobs:
             --public-key keys/stable-ed25519-public.b64 \
             --repository "${{ github.repository }}" \
             --require-compliance --require-source-bundles --require-channel-index
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stable-archive-comparison
+          path: archive-comparison.json
+          if-no-files-found: error
       - name: Create the stable draft from the QA commit
+        if: ${{ !inputs.verify_only && inputs.confirm == 'PROMOTE_STABLE' }}
         run: |
           gh release create "$STABLE_TAG" --draft \
             --target "$SOURCE_COMMIT" \
@@ -158,11 +178,15 @@ jobs:
             dist/release/*
           test "$(gh release view "$STABLE_TAG" --json isDraft --jq .isDraft)" = true
       - name: Publish the stable release
+        if: ${{ !inputs.verify_only && inputs.confirm == 'PROMOTE_STABLE' }}
         run: |
           gh release edit "$STABLE_TAG" --draft=false --prerelease=false
           test "$(gh release view "$STABLE_TAG" --json isDraft --jq .isDraft)" = false
           test "$(gh release view "$STABLE_TAG" --json isPrerelease --jq .isPrerelease)" = false
       - name: Re-download and verify the published stable bytes
+        if: ${{ !inputs.verify_only && inputs.confirm == 'PROMOTE_STABLE' }}
+        env:
+          GH_TOKEN: ""
         run: |
           python3 -m scripts.rootfs_release verify-remote \
             --repository "${{ github.repository }}" \
