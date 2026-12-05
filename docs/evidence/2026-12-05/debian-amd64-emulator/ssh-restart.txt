@@ -1,0 +1,6 @@
+port=22595
+AMD64_RESTART_LOGIN_OK
+x86_64
+Debian GNU/Linux 13 (trixie)
+/root
+exit=0

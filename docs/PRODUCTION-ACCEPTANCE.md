@@ -142,3 +142,24 @@ Debian 13 的**构建、SBOM、notices、对应源码和合规门已通过真实
 2. 设备端下载中断/断点续传/DNS 故障注入：PKG110 Wi-Fi 的 IPv6 无路由，App 访问 `api.github.com` 间歇 TLS abort；需要稳定 IPv4 网络或明确授权临时修改设备网络设置。
 3. Flutter 终端 UI 自动化：已用主机 OpenSSH 完成真实登录/PTY/重连，但没有 UI 自动化驱动 Flutter 终端页面。
 4. Stable：未发布、无独立 Stable key/Secret；需要单独 ceremony 和 `verify_only=true` + `VERIFY_STABLE` 授权。
+
+## 2026-12-05 Debian amd64 x86_64 模拟器验收与故障恢复
+
+使用 Android Emulator 37.3.10、`system-images;android-30;default;x86_64`（Android 11 / API 30 / x86_64），KVM 被容器设备 cgroup 禁止，使用 TCG（`ANDROID_I_WANT_MY_TCG=yes -accel off`）。隔离 QA APK 2075（x86_64）安装成功。
+
+- 客户端发现 `qa-rootfs-r2026.12.04.12`，下载 Debian amd64 `110,727,387` bytes；
+  SHA-256 `2f230d99d43e1fad9e9d6cab547d474e56a0c8985b8584b1ae2b1068136688fa` 与 manifest 一致。
+- 下载中断→续传实测：`.part` 1,489,113 → 3,586,265 → 4,700,377 → 5,610,265 →
+  15,810,965 bytes，重启后从已有大小继续，未归零。
+- 断网恢复实测：关闭 Wi-Fi/移动数据后 App 报 `networkUnavailable`，`.part` 保留
+  15,810,965 bytes；恢复网络后继续下载并完成。
+- 安装/启动报告 `PASS debian install/start`，RootFS `debian-13-amd64-20261202`，
+  generation `e7286b77-eb4c-4877-85f7-6b0d8abf3a71`。
+- 真实 SSH 登录、PTY、断开重连、App 重启后登录全部通过：
+  Debian 13 trixie、x86_64、OpenSSH 10.0p2、Git 2.47.3、`dpkg --audit` 无输出。
+- Flutter 主界面终端 UI 自动化未完成：Local Linux 页面显示 Debian 已安装/Stopped，
+  但点击进入终端受付费 entitlement 限制（`rcEntitled=false`、`canAccessPremium=false`、
+  `requiresOnlineVerification=true`），且 TCG 下主界面出现 ANR。需要 entitled 测试账号/
+  测试 entitlement 构建，或 KVM 主机。
+
+证据：[Debian amd64 模拟器验收](evidence/2026-12-05/debian-amd64-emulator-acceptance.md)、[原始输出](evidence/2026-12-05/debian-amd64-emulator/)。
