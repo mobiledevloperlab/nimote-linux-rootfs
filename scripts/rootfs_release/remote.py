@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -108,13 +109,26 @@ def verify_remote(repository: str, channel: str, public_key_path: Path,
     config = config or load_configs()
     public_key = load_public_key(public_key_path)
     api = f"https://api.github.com/repos/{repository}/releases?per_page=20"
-    releases = json.loads(_request(api, token))
-    require(isinstance(releases, list), "GitHub releases response is not a list")
+    # GitHub's release list can lag the publish API by a few seconds. Retry the
+    # same selection rules used by the client instead of failing a successful
+    # publish because the new assets are not indexed yet.
     selected = {}
-    for distro in config["distributions"]:
-        release = select_release(releases, channel, distro, config)
-        require(release is not None, f"no published {channel} release contains {distro}")
-        selected[distro] = release
+    for attempt in range(6):
+        releases = json.loads(_request(api, token))
+        require(isinstance(releases, list), "GitHub releases response is not a list")
+        selected = {}
+        missing = []
+        for distro in config["distributions"]:
+            release = select_release(releases, channel, distro, config)
+            if release is None:
+                missing.append(distro)
+            else:
+                selected[distro] = release
+        if not missing:
+            break
+        if attempt == 5:
+            fail(f"no published {channel} release contains {', '.join(missing)}")
+        time.sleep(min(5 * (attempt + 1), 30))
     tags = {release.get("tag_name") for release in selected.values()}
     if version:
         expected_tag = tag_for(channel, version)
