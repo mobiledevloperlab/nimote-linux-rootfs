@@ -31,7 +31,7 @@
       "githubPrerelease": false,
       "requiresApproval": true,
       "publicKey": "keys/stable-ed25519-public.b64",
-      "publicKeyFingerprintSha256": "",
+      "publicKeyFingerprintSha256": "9113a9f6b7963dc84f0118d86a5084d864b3ee5d2d0da8ffc8529ff786cf589c",
       "privateKeySecret": "ROOTFS_STABLE_ED25519_PRIVATE_KEY_B64",
       "githubEnvironment": "rootfs-production",
       "signingEnvironment": "rootfs-production",
