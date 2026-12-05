@@ -81,8 +81,6 @@ jobs:
           fi
           test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = false
       - name: Re-download and verify the published bytes
-        env:
-          GH_TOKEN: ""
         run: |
           extra=(--require-source-bundles --require-compliance-assets)
           if [ "$CHANNEL" = qa ]; then extra+=(--require-channel-index); fi

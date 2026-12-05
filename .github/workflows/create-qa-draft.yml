@@ -170,8 +170,6 @@ jobs:
           test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = false
           test "$(gh release view "$TAG" --json isPrerelease --jq .isPrerelease)" = true
       - name: Re-download and verify the published bytes
-        env:
-          GH_TOKEN: ""
         run: |
           python3 -m scripts.rootfs_release --distros "$DISTROS" verify-remote \
             --repository "${{ github.repository }}" \

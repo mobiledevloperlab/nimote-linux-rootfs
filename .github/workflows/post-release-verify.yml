@@ -16,7 +16,7 @@ on:
       distribution:
         description: Match the published tag scope (all is for historical verification)
         type: choice
-        options: [core, ubuntu, debian, kali, all]
+        options: [core, ubuntu, debian, alpine, kali, all]
         default: core
       download_archives:
         description: Download and hash every archive (otherwise use GitHub asset digests)
@@ -39,6 +39,7 @@ jobs:
       - run: python3 -m pip install --disable-pip-version-check cryptography
       - name: Verify the published release through the public client path
         env:
+          GH_TOKEN: ${{ github.token }}
           DISTROS: ${{ (inputs.distribution == 'core' && 'ubuntu,debian,kali') || (inputs.distribution == 'all' && 'ubuntu,debian,alpine,kali') || inputs.distribution }}
           CHANNEL: ${{ inputs.channel || 'stable' }}
           VERSION: ${{ inputs.release_version }}

@@ -202,8 +202,6 @@ jobs:
           test "$(gh release view "$STABLE_TAG" --json isPrerelease --jq .isPrerelease)" = false
       - name: Re-download and verify the published stable bytes
         if: ${{ !inputs.verify_only && inputs.confirm == 'PROMOTE_STABLE' }}
-        env:
-          GH_TOKEN: ""
         run: |
           python3 -m scripts.rootfs_release --distros "$DISTROS" verify-remote \
             --repository "${{ github.repository }}" \
