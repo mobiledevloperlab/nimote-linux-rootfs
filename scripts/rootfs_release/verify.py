@@ -101,6 +101,8 @@ def verify_release(directory: Path, config: dict, channel: str, version: str,
                 f"{channel} public key fingerprint does not match config")
 
     expected: set[str] = {"SHA256SUMS", "release-notes.md", "inventory.json"}
+    if require_compliance:
+        expected.update({"LICENSE", "NOTICE", "COMPLIANCE.md", f"{channel}-ed25519-public.b64"})
     if require_channel_index:
         expected.add(f"channel-index-{channel}.json")
     distros = tuple(config["distributions"])
@@ -126,10 +128,12 @@ def verify_release(directory: Path, config: dict, channel: str, version: str,
     missing = sorted(name for name in expected if not (directory / name).is_file())
     require(not missing, f"release is missing required files: {', '.join(missing)}")
     if require_compliance:
-        allowed = expected | {"LICENSE", "NOTICE", "COMPLIANCE.md",
-                              f"{channel}-ed25519-public.b64", f"channel-index-{channel}.json"}
+        allowed = expected | {f"channel-index-{channel}.json"}
         extra = {path.name for path in directory.iterdir()} - allowed
         require(not extra, f"unexpected assets in scoped release: {sorted(extra)}")
+        included_key = load_public_key(directory / f"{channel}-ed25519-public.b64")
+        require(raw_public_bytes(included_key) == raw_public_bytes(public_key),
+                "included public key does not match the verification key")
 
     checksums = read_sha256sums(directory / "SHA256SUMS")
     require((expected - {"SHA256SUMS"}).issubset(set(checksums)),

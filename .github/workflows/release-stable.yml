@@ -111,7 +111,7 @@ jobs:
             --dir qa --channel qa --version "$QA_VERSION" \
             --public-key keys/qa-ed25519-public.b64 \
             --repository "${{ github.repository }}" \
-            --require-compliance --require-source-bundles
+            --require-compliance --require-source-bundles --require-channel-index
       - name: Re-sign the exact QA archive bytes for Stable
         run: |
           mkdir -p dist/release
@@ -121,6 +121,16 @@ jobs:
           cp qa/LICENSE qa/NOTICE qa/COMPLIANCE.md dist/release/
           cp qa/SOURCE-BUNDLE-*.tar.gz qa/source-delivery-*.json dist/release/
           cp keys/stable-ed25519-public.b64 dist/release/
+          # Keep the verified QA evidence and source bytes. Only retag the copied
+          # compliance summaries, recording the QA version for traceability.
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from scripts.rootfs_release.promote import retag_compliance_summaries
+
+          retag_compliance_summaries(Path('dist/release'), tuple(os.environ['DISTROS'].split(',')),
+                                     os.environ['QA_VERSION'], os.environ['STABLE_VERSION'])
+          PY
           issued_at="$(date -u +%s)"
           python3 -m scripts.rootfs_release --distros "$DISTROS" promote-manifests \
             --qa-dir qa --qa-version "$QA_VERSION" \
