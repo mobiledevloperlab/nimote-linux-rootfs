@@ -187,24 +187,27 @@ jobs:
           if-no-files-found: error
       - name: Create the stable draft from the QA commit
         if: ${{ !inputs.verify_only && inputs.confirm == 'PROMOTE_STABLE' }}
+        env:
+          # A target commit whose workflow tree differs from the default branch
+          # requires Workflows: write, which the automatic GITHUB_TOKEN cannot
+          # receive. This production-environment token is used only for Release
+          # creation and publication; signing remains on the separate key secret.
+          GH_TOKEN: ${{ secrets.ROOTFS_RELEASE_TOKEN }}
         run: |
-          # The Release API requires Workflows: write when target_commitish is a
-          # commit whose workflow tree differs from the default branch. The
-          # automatic GITHUB_TOKEN cannot receive that permission. Create the
-          # immutable release tag with Contents: write first, then create the
-          # draft against the existing tag without target_commitish resolution.
-          gh api --method POST "repos/${{ github.repository }}/git/refs" \
-            -f ref="refs/tags/$STABLE_TAG" \
-            -f sha="$SOURCE_COMMIT" >/dev/null
-          test "$(git ls-remote "https://github.com/${{ github.repository }}.git" \
-            "refs/tags/$STABLE_TAG" | cut -f1)" = "$SOURCE_COMMIT"
+          test -n "$GH_TOKEN" || {
+            echo "ROOTFS_RELEASE_TOKEN is not configured" >&2
+            exit 2
+          }
           gh release create "$STABLE_TAG" --draft \
+            --target "$SOURCE_COMMIT" \
             --title "Nimote RootFS Stable $STABLE_VERSION" \
             --notes-file dist/release/release-notes.md \
             dist/release/*
           test "$(gh release view "$STABLE_TAG" --json isDraft --jq .isDraft)" = true
       - name: Publish the stable release
         if: ${{ !inputs.verify_only && inputs.confirm == 'PROMOTE_STABLE' }}
+        env:
+          GH_TOKEN: ${{ secrets.ROOTFS_RELEASE_TOKEN }}
         run: |
           gh release edit "$STABLE_TAG" --draft=false --prerelease=false
           test "$(gh release view "$STABLE_TAG" --json isDraft --jq .isDraft)" = false
