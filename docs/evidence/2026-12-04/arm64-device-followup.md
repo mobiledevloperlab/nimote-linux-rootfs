@@ -76,7 +76,7 @@ adb exec-out run-as com.nimote.nimotecode.prootqa cat files/local_linux/logs/run
 
 ```bash
 cd files/local_linux/default
-N=/data/app/~~b2VPm5kReUaK5MZn6MVyJg==/com.nimote.nimotecode.prootqa-o21tEI1GR0lBYGvLsx1g7A==/lib/arm64
+N='<QA nativeLibraryDir>/lib/arm64'
 export PROOT_LOADER=$N/libproot_loader.so \
        PROOT_TMP_DIR=$PWD/tmp PROOT_NO_SECCOMP=1 TMPDIR=$PWD/tmp \
        PROOT_L2S_DIR=$PWD/rootfs/.l2s

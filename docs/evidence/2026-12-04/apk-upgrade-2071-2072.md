@@ -43,7 +43,7 @@ Ubuntu 24.04.4 LTS
 ## 升级
 
 ```bash
-adb install -r /workspace/nimotecode/build/app/outputs/flutter-apk/app-debug.apk
+adb install -r "$NIMOTECODE_CHECKOUT/build/app/outputs/flutter-apk/app-debug.apk"
 ```
 
 实际输出：

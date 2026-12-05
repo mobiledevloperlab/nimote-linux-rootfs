@@ -13,12 +13,12 @@ other channel's client.
 
 ## Required assets
 
-Each release contains, for all four distributions and both architectures:
+Each release contains, for each selected distribution, both architectures:
 
-- eight `.tgz` archives;
-- four signed `manifest-<distro>.json` files;
+- two `.tgz` archives and a signed `manifest-<distro>.json`;
+- the corresponding `SOURCE-BUNDLE-<distro>.tar.gz` and `source-delivery-<distro>.json`;
 - `SHA256SUMS`, `inventory.json`, `release-notes.md`;
-- `channel-index-<channel>.json` signed by the channel key;
+- `channel-index-qa.json` signed by the QA key for QA releases;
 - per-image notices, package inventory, SBOM, source manifest and compliance
   summary;
 - the channel public key, `LICENSE`, `NOTICE`, `COMPLIANCE.md`.
@@ -38,15 +38,16 @@ The release notes index the compliance result; they do not replace it.
 6. Both architecture entries, archive sizes, extracted sizes and SHA-256 values
    match the signed payload.
 7. `SHA256SUMS` covers every required release file.
-8. Inventory matches the archives and the 4×2 matrix.
+8. Inventory matches the archives and contains exactly the selected distributions × two ABIs.
 9. Notices, package inventory, SBOM, source manifest and compliance summary
    exist for every image.
-10. Stable requires every compliance summary `overall = pass`; QA may publish a
-    prerelease with `review` evidence but must expose the blockers.
+10. Public QA and Stable require every compliance summary `overall = pass`
+    and a verified corresponding-source bundle. Alpine binary and source archives
+    are build-only pending licence review.
 11. Stable promotes the exact archive bytes from an accepted QA release; it
     must not rebuild them.
-12. The draft is created before publication and is verified from a clean
-    checkout. The signed channel index is present and matches every manifest.
+12. The release bundle is verified before publication. For QA, the signed
+    channel index is present and matches every manifest.
 13. The published bytes are downloaded again and re-verified. Stable requires
     the `rootfs-production` authorization gate and the `PROMOTE_STABLE` input.
 14. No private-key marker exists in any staged or published file.
@@ -68,7 +69,5 @@ GitHub environment secret used by the signing job.
 
 ## Current production verdict
 
-**Not production-ready.** The QA pipeline and tooling are in place, but the
-stable key, stable release, compliance evidence, ARM64 real-device acceptance
-and GitHub settings are still outstanding. Do not mark the repository
-production-ready until all gates above are evidenced.
+See the [current release status](../README.md). Do not mark a distribution
+production-ready until all applicable gates above are evidenced.

@@ -1,6 +1,8 @@
 # RootFS 实际发布验收 — 2026-12-04 UTC
 
-**未就绪。** 实现和验收改动已推送到 `master`。已通过 GitHub SSH 认证并由新 `ci-rootfs-*` tag 触发真实 Actions；未授权的 GitHub REST 操作未绕过。未创建新 QA 或 Stable，也未修改历史 `qa-rootfs-r2026.12.02.1` 或 NimoteCode。
+这是历史记录；当前状态见 [README](../README.md)。
+
+**当时未就绪。** 实现和验收改动已推送到 `master`。已通过 GitHub SSH 认证并由新 `ci-rootfs-*` tag 触发真实 Actions；未授权的 GitHub REST 操作未绕过。未创建新 QA 或 Stable，也未修改历史 `qa-rootfs-r2026.12.02.1` 或 NimoteCode。
 
 ## 真实 GitHub Actions 结果
 
@@ -88,7 +90,7 @@ Debian 13 的**构建、SBOM、notices、对应源码和合规门已通过真实
 - tag ruleset `28758797`：限制 `qa-rootfs-r*`、`rootfs-r*` 的更新和删除，不限制创建
 - `scripts/check_github_settings.py`：exit 0，blockers=[]
 
-仍阻断：`rootfs-qa/secrets` 为 0，没有 `ROOTFS_QA_ED25519_PRIVATE_KEY_B64`，也没有匹配既有 QA 公钥的私钥。发布保护已就绪，但 Debian QA Draft 仍不能创建。已搜索 `/workspace/nimotecode`、`/workspace`、本地 Git 历史、悬挂对象和 `/home/dev/.ssh`，未找到匹配私钥；`nimotecode` 中只有 RSA 公开证书、指向不存在 JKS 的 Android 上传签名配置和不匹配的 SSH 私钥。详见 [配置审计](evidence/2026-12-04/github-settings-and-secret-audit.md)、[配置后响应](evidence/2026-12-04/github-settings-after-config.json) 和 [私钥搜索记录](evidence/2026-12-04/qa-key-search.md)。
+当时 `rootfs-qa` 没有签名 Secret，旧 QA 私钥也不可用。详见 [配置审计](evidence/2026-12-04/github-settings-and-secret-audit.md)、[配置后响应](evidence/2026-12-04/github-settings-after-config.json) 和后续 [QA 密钥轮换](evidence/2026-12-04/qa-key-rotation.md)。
 
 
 ### 2026-12-04 23:49 UTC ARM64 SSH 复测通过

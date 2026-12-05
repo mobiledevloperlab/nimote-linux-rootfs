@@ -49,13 +49,13 @@ workflow must fail rather than publish `review` evidence.
 | Distribution | QA release today | New pipeline capability | Stable gate |
 | --- | --- | --- | --- |
 | Ubuntu 24.04 | legacy QA has per-ABI notices and an Ubuntu source manifest | notices/SBOM/source manifest generated from the exact image | needs a fresh build with complete evidence |
-| Debian 13 | no release-specific aggregate notice/source bundle in the legacy QA release | notices/SBOM/source manifest generated from dpkg plus deb-src URLs | needs a fresh build and source bundle |
+| Debian 13 | `qa-rootfs-r2026.12.04.12` has per-ABI evidence, both `overall: pass`, and a corresponding-source bundle | notices/SBOM/source manifest generated from dpkg plus deb-src URLs | eligible for verify-only promotion; Stable has not been accepted |
 | Alpine 3.22 | no aggregate notice or source bundle in the legacy QA release | notices/SBOM from the APK installed DB; source mapping from the SHA-256-pinned `v3.22.8` aports archive, version-checked APKBUILDs, pinned commit overrides and Alpine's versioned distfiles mirror | **blocked**: the tested images ship no per-package licence texts; see the [package audit](evidence/2026-12-04/alpine-license-audit.md) and [acceptance report](PRODUCTION-ACCEPTANCE.md) |
 | Kali rolling | no release-specific aggregate notice/source bundle in the legacy QA release | notices/SBOM/source manifest generated from the SHA-256-pinned `kali-rolling` InRelease plus its deb-src index | needs a fresh build and source bundle |
 
-The legacy `qa-rootfs-r2026.12.02.1` release is a **public prerelease**. It is
-not evidence that the stable compliance gate passes. It must not be promoted or
-re-signed as stable.
+The historical `qa-rootfs-r2026.12.02.1` candidate was a prerelease and is
+no longer listed by the public Release API. Its metadata is retained, but
+it must not be promoted or re-signed as Stable.
 
 ## Legal distinction
 
@@ -69,9 +69,9 @@ replace GPL/LGPL/MPL obligations for the binaries inside the rootfs.
   nominal package list.
 - Decide how missing Alpine in-image licence texts are satisfied without
   fabricating them.
-- Reproduce all four verified corresponding-source bundles in GitHub Actions.
-- Complete an independent licence review of the generated evidence.
-- Attach ARM64 real-device acceptance evidence. Host/QEMU results are not a
+- Require a verified corresponding-source bundle and licence review for each
+  selected distro, not for unrelated distributions.
+- Attach device acceptance evidence for the selected scope. Host/QEMU results are not a
   substitute and must not be recorded as device acceptance.
 - Record the Ubuntu base version versus observed `/etc/os-release` version in
   the release notes for each release that has this difference.

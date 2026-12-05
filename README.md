@@ -1,113 +1,65 @@
 # Nimote Linux RootFS
 
-Release repository for NimoteCode Local Linux root filesystems.
+Root filesystem releases for NimoteCode Local Linux. Git stores build code,
+configuration, public keys and verification/compliance records. GitHub Release
+assets deliver the RootFS archives and corresponding source bundles; temporary
+Actions artifacts are not releases.
 
-| Distribution | Version | Architectures | Client state |
-| --- | --- | --- | --- |
-| Ubuntu | 24.04 LTS | `arm64`, `amd64` | QA / experimental |
-| Debian | 13 | `arm64`, `amd64` | QA / experimental |
-| Alpine Linux | 3.22 | `arm64`, `amd64` | QA / experimental |
-| Kali Linux | rolling (pinned `kali-rolling` InRelease) | `arm64`, `amd64` | QA / experimental |
+| Distribution | ABIs | Release status |
+| --- | --- | --- |
+| Ubuntu 24.04 LTS | `arm64`, `amd64` | Both built in past CI; intermittent ARM64 QEMU failure. No current public QA. |
+| Debian 13 | `arm64`, `amd64` | [Public QA `r2026.12.04.12`](https://github.com/mobiledevloperlab/nimote-linux-rootfs/releases/tag/qa-rootfs-r2026.12.04.12), accepted on an ARM64 device and x86_64 emulator. |
+| Alpine Linux 3.22 | `arm64`, `amd64` | Build and audit only; no public binary or source archive uploads while licence review is open. |
+| Kali rolling | `arm64`, `amd64` | AMD64 built in CI; ARM64 OpenSSH installation failed, including on a native runner. No current public QA. |
 
-Large rootfs archives are immutable GitHub Release assets, never Git files. The
-repository stores release metadata, signed channel indexes, public keys,
-compliance evidence, build pins and verification automation. Private keys never enter Git, workflow
-artifacts or command-line arguments.
+There is **no published Stable release**. The Stable public key is provisioned;
+production client pinning and end-to-end Stable promotion still need acceptance.
+The historical `qa-rootfs-r2026.12.02.1` tag, signed manifests, inventory and legacy
+QA key are retained. That tag is not currently listed as a public Release by
+GitHub and must not be reused or promoted.
 
-## Current status
+## Build and release scope
 
-**QA prerelease `qa-rootfs-r2026.12.02.1` is public and downloadable.** It is a
-legacy candidate: the four manifests verify with the QA key and the eight
-archives match their recorded SHA-256 values, but Debian, Alpine and Kali do not
-yet have release-specific notices/source delivery. It must not be treated as
-the stable channel.
+- **Build only:** run `rootfs-build.yml` for one distro or the full matrix.
+  Alpine binaries and source bundles stay on the build runners; audit metadata
+  can be retained as Actions artifacts.
+- **QA:** use `create-qa-draft.yml` with `distribution=ubuntu`, `debian`, or
+  `kali` for a single distro. `core` (also the tag-trigger default) builds and
+  publishes Ubuntu, Debian and Kali together. All selected images must pass
+  compliance. Use a distinct, unused QA version for each independent release.
+- **Stable:** use `release-stable.yml` with the exact accepted QA scope. Start
+  with verify-only; the workflow must not rebuild either archive. Publishing
+  requires separate authorization. Use an unused Stable version (one tag per
+  date under the existing protocol).
 
-**No stable release exists and the stable key is not provisioned.** The current
-NimoteCode build pins the QA key and channel `qa`; a production client build must
-pin the stable key and channel `stable` after the key ceremony. The Stable
-workflow promotes the exact QA archive bytes, but fails closed until the stable
-key, GitHub settings and compliance evidence are in place.
+Each published distro has `<distro>-minimal-{arm64,amd64}.tgz`, a signed
+`manifest-<distro>.json`, per-ABI notices/SBOM/package and source records, a
+corresponding source bundle, and checksums covering the Release assets.
 
-Current blockers are tracked in [`docs/COMPLIANCE.md`](docs/COMPLIANCE.md) and
-[`docs/RELEASE-OPERATIONS.md`](docs/RELEASE-OPERATIONS.md):
-
-1. Stable public/private key ceremony and fingerprint verification.
-2. Debian, Alpine and Kali licence notices and verified corresponding-source
-   delivery for the exact release bytes.
-3. ARM64 real-device acceptance evidence for install/start/SSH/update/rollback.
-4. GitHub immutable releases, branch/tag protection and maintainer authorization.
-5. Owner authorization for the first stable upload.
-
-## Release channels
-
-- **QA** — tags `qa-rootfs-rYYYY.MM.DD.N`, GitHub Pre-release, QA key.
-  `create-qa-draft.yml` builds all four distributions, signs the manifests,
-  verifies the draft and publishes the prerelease automatically.
-- **Stable** — tags `rootfs-rYYYY.MM.DD`, GitHub Release, stable key.
-  `release-stable.yml` promotes the exact archive bytes from an accepted QA
-  release, re-signs only the manifests/index, requires the compliance gate, and
-  publishes under the `rootfs-production` maintainer authorization.
-
-QA and stable keys, manifests and environments are isolated. A manifest signed
-for one channel must fail verification in the other.
-
-## Repository layout
-
-```text
-.github/workflows/       CI, QA, stable, post-release verification, withdrawal
-config/                  distribution pins and channel policy
-docs/                    runbooks, compliance, integration and key ceremony
-inventory/               historical audited asset facts (schema v1)
-keys/                    public keys only; private keys stay offline
-manifests/               signed release manifests per channel/version/distro
-scripts/build/           immutable-base RootFS build and prepare scripts
-scripts/rootfs_release/  signing, verification, compliance, SBOM, post-check
-tests/                   unit tests for the release tooling
-```
-
-## Local verification
+## Verify locally
 
 ```sh
 python3 -m pip install cryptography PyYAML
 bash scripts/verify-local.sh
-```
-
-Verify an existing signed manifest against local archives:
-
-```sh
-python3 scripts/verify_signed_manifest.py \
-  --manifest manifests/qa/r2026.12.02.1/ubuntu/manifest.json \
-  --public-key keys/qa-ed25519-public.b64 \
-  --assets staging/qa-rootfs-r2026.12.02.1
-```
-
-Verify the public QA release through the same discovery path used by the app:
-
-```sh
-GH_TOKEN=... python3 -m scripts.rootfs_release verify-remote \
+python3 -m scripts.rootfs_release --distros debian verify-remote \
   --repository mobiledevloperlab/nimote-linux-rootfs \
-  --channel qa --public-key keys/qa-ed25519-public.b64 \
-  --no-archives
+  --channel qa --version r2026.12.04.12 \
+  --public-key keys/qa-ed25519-public.b64 \
+  --require-compliance-assets --require-channel-index --require-source-bundles
 ```
 
-## Documentation
+For historical offline signature checks, use the public key in
+[`keys/qa-ed25519-public-legacy.b64`](keys/qa-ed25519-public-legacy.b64).
 
-- [`SETUP.md`](SETUP.md) — one-time GitHub settings, secrets and key commands.
-- [`docs/NEXT-QA-RELEASE.md`](docs/NEXT-QA-RELEASE.md) — next QA release and
-  real-device acceptance checklist.
-- [`docs/RELEASE-OPERATIONS.md`](docs/RELEASE-OPERATIONS.md) — build, sign,
-  publish, update and add-distribution runbook.
-- [`docs/GITHUB-SETTINGS.md`](docs/GITHUB-SETTINGS.md) — required GitHub
-  settings, environment and secret templates.
-- [`docs/KEY-CEREMONY.md`](docs/KEY-CEREMONY.md) — key generation, backup,
-  fingerprint verification, rotation and revocation.
-- [`docs/FAILURE-AND-ROLLBACK.md`](docs/FAILURE-AND-ROLLBACK.md) — failed
-  release, withdrawal and emergency rollback.
-- [`docs/COMPLIANCE.md`](docs/COMPLIANCE.md) — generated evidence and blockers.
-- [`docs/NIMOTECODE-INTEGRATION.md`](docs/NIMOTECODE-INTEGRATION.md) — actual
-  client discovery and verification protocol.
-- [`docs/RELEASE-POLICY.md`](docs/RELEASE-POLICY.md) — immutable release gates.
+## Maintainer documentation
 
-Repository-authored code and documentation are Apache-2.0. Distribution images
-and packages retain their upstream licences; see the release-specific notices,
-SBOM and source manifests.
+- [Setup](SETUP.md) and [release operations](docs/RELEASE-OPERATIONS.md)
+- [Release policy](docs/RELEASE-POLICY.md) and [compliance](docs/COMPLIANCE.md)
+- [NimoteCode protocol](docs/NIMOTECODE-INTEGRATION.md) and
+  [device acceptance](docs/ARM64-ACCEPTANCE.md)
+- [Key management](keys/README.md), [security](SECURITY.md), and
+  [failure and rollback](docs/FAILURE-AND-ROLLBACK.md)
+
+Repository-authored code and documentation are Apache-2.0. Distribution
+packages retain their upstream licences. See the notices, SBOM and corresponding
+source delivery records for the exact published images.
