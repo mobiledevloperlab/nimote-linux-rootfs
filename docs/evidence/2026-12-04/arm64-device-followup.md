@@ -22,7 +22,7 @@ APK SHA-256（调试验收包，非发布 APK）：
 
 ## 追加诊断（2026-12-04 22:20–22:40 UTC）
 
-设备再次在线时（`192.168.1.7:43141`，PKG110 / Android 16 / arm64-v8a），对隔离 QA 包 `com.nimote.nimotecode.prootqa` 的已安装 Ubuntu 环境做了一次只读启动复现。没有清除应用数据，没有修改正式包。
+设备再次在线时（PKG110 / Android 16 / arm64-v8a），对隔离 QA 包的已安装 Ubuntu 环境做了一次只读启动复现。设备局域网地址和无线调试标识已从公开记录中移除。没有清除应用数据，没有修改正式包。
 
 ### 实际命令
 
@@ -92,10 +92,10 @@ $N/libproot_launcher.so $N/libproot.so --kill-on-exit --link2symlink -0 \
 
 - sshd 读取配置并加载 host key：`private host key #0: ssh-ed25519 SHA256:1sxok2sebJh2xfNMJeWRx/7+nuelAL86POM9xpwAOrk`。
 - sshd 成功绑定：`Bind to port 22495 on 127.0.0.1.` / `Server listening on 127.0.0.1 port 22495.`。
-- 设备 `/proc/net/tcp` 实际显示监听：`0100007F:57DF ... 0A ... 10294`（0x57DF = 22495，uid 10294 = QA 包）。
-- 从 adb shell 和 `adb forward tcp:22495 tcp:22495` 后的主机连接，TCP 可建立，但没有收到 `SSH-2.0-` banner；`ssh` 报 `Connection timed out during banner exchange`。
+- 设备 `/proc/net/tcp` 显示 QA 进程已在选定的 loopback 端口监听；原始 UID 已从公开记录中移除。
+- 从 adb shell 和 `adb forward` 后的主机连接，TCP 可建立，但没有收到 `SSH-2.0-` banner；`ssh` 报 `Connection timed out during banner exchange`。
 - sshd `-ddd` 日志没有出现 `Connection from ...`，也没有新的 accept/session 日志。
-- 停止手工 listener 并尝试进一步用 guest Perl listener 复核后，设备从 ADB 掉线；随后 `adb connect 192.168.1.7:43141` 多次失败，mDNS 仍列出旧的 `adb-d0c093ca-en6WPW` 服务，但无法建立连接。
+- 停止手工 listener 并尝试进一步用 guest Perl listener 复核后，设备从 ADB 掉线；后续无线调试重连失败。局域网地址和 mDNS 调试标识未保留在公开证据中。
 
 ### 检查表
 
@@ -104,7 +104,7 @@ $N/libproot_launcher.so $N/libproot.so --kill-on-exit --link2symlink -0 \
 | PRoot launcher/proot | `libproot.so` 进程存在，reader/exit 未记录 `proot.exit`，`sshd` listener 进程存在 | 启动成功 |
 | OpenSSH host key | `/etc/ssh/nimote_host_ed25519` 加载，指纹 `SHA256:1sxok2...` | 配置有效 |
 | sshd 配置 | `sshd -t` 退出 0；端口 22495、`ListenAddress 127.0.0.1`、`AuthenticationMethods publickey`、host key 均按预期解析 | 配置有效 |
-| 监听地址/端口 | `/proc/net/tcp` 显示 `127.0.0.1:22495` LISTEN，uid 10294 | 监听成功 |
+| 监听地址/端口 | `/proc/net/tcp` 显示选定的 loopback 端口处于 LISTEN；设备 UID 已脱敏 | 监听成功 |
 | 端口转发 | `adb forward` 可建立 TCP，但无 SSH banner；不是 App 内部端口转发（App 直接连 loopback） | 失败在 SSH 握手/accept |
 | App 生命周期 | 5 次 start 尝试均约 25–30 秒后 shutdown；失败时未记录 keyguard/Doze 状态；随后设备掉线 | 未定论，需解锁后复测 |
 | 真实 SSH/PTY/重连 | 未执行 | 未通过 |

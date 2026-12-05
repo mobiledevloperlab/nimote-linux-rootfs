@@ -102,9 +102,8 @@ com.nimote.nimotecode.linux.EnvironmentFailure: networkUnavailable
 `.part` 保留为 15,810,965 bytes。恢复网络并重新连接 Wi-Fi 后重试，App 从该大小继续，
 最终完成 110,727,387 bytes 下载、SHA 校验和解包。这验证了断网后的恢复路径。
 
-> 模拟器诊断中发现 Wi-Fi 的 IPv6 路由不稳定；通过模拟器全局 HTTP 代理
-> `10.0.2.2:10808`（主机代理）完成下载。该设置只属于一次性模拟器，
-> 不影响真实设备。
+> 模拟器诊断中发现 Wi-Fi 的 IPv6 路由不稳定；通过一次性主机代理完成下载。
+> 本地代理地址和端口已从公开记录中移除；该设置不影响真实设备。
 
 ## 4. amd64 SSH / PTY / 重连 / 重启
 
