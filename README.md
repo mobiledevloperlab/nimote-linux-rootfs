@@ -7,16 +7,15 @@ Actions artifacts are not releases.
 
 | Distribution | ABIs | Release status |
 | --- | --- | --- |
-| Ubuntu 24.04 LTS | `arm64`, `amd64` | Snapshot-pinned builds; ARM64 runs on the native ARM runner. Fresh QA is pending the current four-distribution release run. |
-| Debian 13 | `arm64`, `amd64` | [Public QA `r2026.12.04.12`](https://github.com/mobiledevloperlab/nimote-linux-rootfs/releases/tag/qa-rootfs-r2026.12.04.12), accepted on an ARM64 device and x86_64 emulator. Bases now use pinned Debian Docker rootfs commits. |
-| Alpine Linux 3.22 | `arm64`, `amd64` | Per-package licence/copyright audit is implemented and required; binaries and source bundles are published only when the audit passes. |
-| Kali rolling | `arm64`, `amd64` | Base now uses a pinned OCI image digest; ARM64 OpenSSH installation passes on the current inputs. Fresh QA is pending. |
+| Ubuntu 24.04 LTS | `arm64`, `amd64` | [Stable `r2026.12.11`](https://github.com/mobiledevloperlab/nimote-linux-rootfs/releases/tag/rootfs-r2026.12.11); snapshot-pinned, with ARM64 built on a native runner. |
+| Debian 13 | `arm64`, `amd64` | [Stable `r2026.12.07`](https://github.com/mobiledevloperlab/nimote-linux-rootfs/releases/tag/rootfs-r2026.12.07); accepted on an ARM64 device and x86_64 emulator. |
+| Alpine Linux 3.22 | `arm64`, `amd64` | [Stable `r2026.12.08`](https://github.com/mobiledevloperlab/nimote-linux-rootfs/releases/tag/rootfs-r2026.12.08); includes the required per-package licence/copyright audit. |
+| Kali rolling | `arm64`, `amd64` | [Stable `r2026.12.09`](https://github.com/mobiledevloperlab/nimote-linux-rootfs/releases/tag/rootfs-r2026.12.09); built from a pinned OCI image digest. |
 
-There is **no published Stable release**. The Stable public key is provisioned;
-production client pinning and end-to-end Stable promotion still need acceptance.
-The historical `qa-rootfs-r2026.12.02.1` tag, signed manifests, inventory and legacy
-QA key are retained. That tag is not currently listed as a public Release by
-GitHub and must not be reused or promoted.
+Stable releases are signed with the public key in
+[`keys/stable-ed25519-public.b64`](keys/stable-ed25519-public.b64). The historical
+`qa-rootfs-r2026.12.02.1` tag, signed manifests, inventory and legacy QA key are
+retained for verification and must not be reused or promoted.
 
 ## Build and release scope
 
