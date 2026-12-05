@@ -1,0 +1,6 @@
+/dev/pts/0
+STDIN_TTY
+STDOUT_TTY
+40 100
+AMD64_PTY_OK
+exit=0

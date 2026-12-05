@@ -15,6 +15,13 @@ Nimote Linux RootFS 实际发布验收 — 2026-12-04 UTC（最终记录）
 - 真实 SSH 登录、PTY、断开重连、App 重启后登录均通过；Debian 13 trixie / aarch64 /
   OpenSSH 10.0p2 / Git 2.47.3 / `dpkg --audit` 无输出。
 - APK 2073→2074 原地升级保留 Debian environment、RootFS 版本、generation 和 PRoot 布局。
+- Debian amd64 已在 Android 11 / API 30 / x86_64 模拟器完成发现、公网下载、
+  SHA 校验、安装、SSH 登录、PTY、断开重连和 App 重启后登录；模拟器使用 TCG
+  （KVM 被容器 cgroup 禁止）。
+- 模拟器上真实完成下载中断→续传（1,489,113 → 4,700,377 → 15,810,965 →
+  110,727,387 bytes）和断网 `networkUnavailable`→恢复后续传完成。
+- Flutter 主界面终端 UI 自动化仍受阻：TCG 下出现 ANR，且 Local Linux 管理页
+  受付费 entitlement 限制（rcEntitled=false、canAccessPremium=false）。
 - 旧 QA 公钥保留为 legacy，历史 `qa-rootfs-r2026.12.02.1` 仍可验签；新旧双钥客户端 2074
   可验证历史和新 QA。
 
@@ -284,10 +291,10 @@ package() 只创建空目录。alpine-license-audit.json 中这些 origin 的 ca
 
 8. 剩余阻断项
 -------------
-1) Debian amd64 只完成构建、签名、哈希、compliance 和 GitHub asset digest 验证；
-   没有可用 x86_64 Android 模拟器/设备，未做 Android amd64 运行验收。
-2) 本轮真机完整公网下载成功，但没有刻意制造下载中断、断点续传和 DNS 故障恢复；
-   单元测试覆盖断点/If-Range/镜像变更，设备端故障恢复仍需专项复测。
+1) Debian amd64 已在 x86_64 API 30 模拟器完成安装、SSH、PTY、重连和重启；
+   但 Flutter 主界面终端 UI 自动化仍未完成（付费 entitlement + TCG ANR）。
+2) 下载中断/续传和断网恢复已在模拟器实测通过；ARM64 真机的故障注入仍未单独复测，
+   但共享同一 RemoteRootfsSource 逻辑。
 3) 原发布 workflow 的 post-publish verify 因 GitHub API 短暂选中旧 release 而失败；
    已由单独的 post-release 运行 47477316522 成功补验（真实下载两架构归档并核对 SHA），
    release 本身有效。
@@ -297,10 +304,8 @@ package() 只创建空目录。alpine-license-audit.json 中这些 origin 的 ca
 
 9. 后续
 --------
-- 若要 Debian amd64 运行验收：提供 x86_64 Android 模拟器或设备，安装 APK 2074，
-  用同一 Debian QA Activity 走发现/下载/安装/SSH/PTY/重连。
-- 断点续传/DNS 故障恢复：在可丢弃环境中制造中断并重试，保留 `.part`、validator
-  和最终 SHA 日志。
+- Flutter 主界面终端 UI：提供已登录且具备 Local Linux entitlement 的测试账号，
+  或授权测试 entitlement 构建；建议提供 KVM 可用的模拟器主机，避免 TCG ANR。
 - Stable：继续禁止发布；需独立 Stable key/Secret、`verify_only=true` 和
   `VERIFY_STABLE` 流程。
 
@@ -310,7 +315,7 @@ package() 只创建空目录。alpine-license-audit.json 中这些 origin 的 ca
 - 没有发布 Stable。
 - 没有修改历史 QA Release。
 - 没有清理或覆盖用户数据。
-- 没有把 arm64 真机结果冒充 x86_64 amd64 运行结果。
+- arm64 真机与 x86_64 模拟器结果分别记录，未互相冒充；amd64 已实际运行。
 
 11. Debian QA 证据
 ------------------
@@ -322,30 +327,25 @@ package() 只创建空目录。alpine-license-audit.json 中这些 origin 的 ca
 
 12. 需要人工处理
 ----------------
-以下项目无法在当前环境内自动完成，需要仓库所有者/设备所有者操作：
+1) Flutter 主界面终端 UI 自动化
+   - 当前 QA 包可以显示 Local Linux 页面和 Debian 已安装/Stopped，但点击 Debian
+     进入终端受付费 entitlement 限制：
+     rcEntitled=false、canAccessPremium=false、requiresOnlineVerification=true。
+   - 需要已登录且具备 Local Linux entitlement 的测试账号，或明确授权的测试
+     entitlement 构建。
+   - 当前模拟器无 KVM（容器设备 cgroup 禁止 /dev/kvm），TCG 下 Flutter 主界面
+     出现 ANR；建议提供 KVM 可用主机做 UI 自动化。
 
-1) Debian amd64 的 Android 运行验收
-   - 当前无 /dev/kvm、无 Android Emulator/system-images、无 x86_64 Android 设备。
-   - 需要提供可用的 x86_64 模拟器主机或设备，安装 APK 2074，运行
-     DebianInstallQaActivity，完成发现/下载/安装/SSH/PTY/重连。
-   - 现有 amd64 结果仅覆盖构建、签名、SHA、compliance 和 CI 归档复验。
-
-2) 设备端下载中断/断点续传/DNS 故障恢复
-   - 当前 PKG110 的 Wi-Fi 存在 IPv6 无路由，App 访问 api.github.com 会间歇性
-     TLS abort，Ubuntu 测试在 resolveManifestUrl 报 downloadFailed。
-   - 单元测试已覆盖断点/If-Range/镜像变更；设备端故障注入需要稳定 IPv4 网络，
-     或明确授权临时修改设备网络设置。
-   - 不建议在未授权情况下切换飞行模式/关闭 IPv6/修改全局 DNS。
-
-3) Flutter 终端 UI 自动化
-   - 已用主机 OpenSSH 对 App 的 guest sshd 完成真实登录/PTY/重连，并验证 App
-     内部 health check；没有用 UI 自动化驱动 Flutter 终端页面。
-   - 若需要 UI 级证据，需要人工操作 App 终端或提供可用的 Flutter 集成测试环境。
-
-4) Stable
+2) Stable
    - 本轮未发布 Stable，也没有独立 Stable 私钥/Secret。
    - 如需要 Stable，必须先完成独立 Stable key ceremony、rootfs-production
      Secret、verify_only=true + VERIFY_STABLE 流程和人工发布授权。
 
-5) x86_64 模拟器/设备上的 APK 安装
-   - 需要设备所有者确认安装隔离 QA 包，不使用正式包，不清理用户数据。
+3) 其他
+   - ARM64 真机上的刻意断点续传/DNS 故障注入仍需单独复测（amd64 模拟器已通过）。
+   - 正式包/正式 APK 签名仍使用独立的 Android release keystore，不在本轮 QA 包范围。
+
+13. Debian amd64 / 故障恢复证据
+--------------------------------
+  docs/evidence/2026-12-05/debian-amd64-emulator-acceptance.md
+  docs/evidence/2026-12-05/debian-amd64-emulator/
