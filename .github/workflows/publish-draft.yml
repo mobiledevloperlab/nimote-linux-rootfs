@@ -15,7 +15,7 @@ on:
       distribution:
         description: Match the existing draft scope; Alpine is build-only
         type: choice
-        options: [core, ubuntu, debian, kali]
+        options: [core, ubuntu, debian, alpine, kali, all]
         default: core
       confirm_publish:
         description: Type PUBLISH after independent review
@@ -39,7 +39,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       CHANNEL: ${{ inputs.channel }}
       VERSION: ${{ inputs.release_version }}
-      DISTROS: ${{ (inputs.distribution == 'core' && 'ubuntu,debian,kali') || inputs.distribution || 'ubuntu,debian,kali' }}
+      DISTROS: ${{ (inputs.distribution == 'all' && 'ubuntu,debian,alpine,kali') || (inputs.distribution == 'core' && 'ubuntu,debian,kali') || inputs.distribution || 'ubuntu,debian,kali' }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -63,7 +63,7 @@ jobs:
           test -s "$key" || { echo "Missing $key" >&2; exit 2; }
           mkdir -p dist/release
           gh release download "$TAG" --dir dist/release
-          case "$DISTROS" in ubuntu|debian|kali|ubuntu,debian,kali) ;; *) exit 2 ;; esac
+          case "$DISTROS" in ubuntu|debian|alpine|kali|ubuntu,debian,kali|ubuntu,debian,alpine,kali) ;; *) exit 2 ;; esac
           extra=()
           if [ "$CHANNEL" = qa ]; then extra+=(--require-channel-index); fi
           python3 -m scripts.rootfs_release --distros "$DISTROS" verify-release \

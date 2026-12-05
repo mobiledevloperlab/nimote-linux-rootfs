@@ -257,6 +257,11 @@ class ReleaseTests(unittest.TestCase):
             (release / "qa-ed25519-public.b64").write_bytes(public_key_path.read_bytes())
             for name in ("LICENSE", "NOTICE", "COMPLIANCE.md"):
                 (release / name).write_text("test legal evidence\n")
+            if "alpine" in distros:
+                (release / "alpine-license-audit.json").write_text(
+                    json.dumps({"status": "pass"}))
+                (release / "alpine-license-audit.md").write_text(
+                    "# Alpine licence audit\n")
             if distros == ("debian",):
                 bundle = release / "SOURCE-BUNDLE-debian.tar.gz"
                 make_tar(bundle, {"source.txt": b"source fixture"})
@@ -526,6 +531,46 @@ class ApkbuildTests(unittest.TestCase):
         self.assertEqual(len(entries), 2)
         self.assertEqual(entries[0]["filename"], "busybox-1.37.0.tar.bz2")
         self.assertTrue(entries[1]["url"].endswith("/main/busybox/0001-fix.patch"))
+
+
+class UpstreamPinTests(unittest.TestCase):
+    def test_distribution_inputs_are_durable_and_pinned(self) -> None:
+        config = load_configs(ROOT)
+        ubuntu = config["distributions"]["ubuntu"]["upstream"]["apt"]
+        self.assertTrue(ubuntu["snapshotBase"].startswith(
+            "https://snapshot.ubuntu.com/ubuntu/20261202T000000Z"))
+        self.assertEqual(ubuntu["securitySnapshotBase"], ubuntu["snapshotBase"])
+        self.assertNotIn("snapshotBaseByArch", ubuntu)
+        self.assertEqual(set(ubuntu["releaseSha256BySuite"]),
+                         {"noble", "noble-updates", "noble-security"})
+
+        for architecture in ("arm64", "amd64"):
+            base = config["distributions"]["debian"]["upstream"]["base"][architecture]
+            self.assertIn("/trixie/oci/blobs/rootfs.tar.gz", base["url"])
+            self.assertRegex(base["url"], r"/[0-9a-f]{40}/")
+            self.assertRegex(base["sha256"], r"^[0-9a-f]{64}$")
+            kali = config["distributions"]["kali"]["upstream"]["base"][architecture]
+            self.assertEqual(kali["ociImage"], "kalilinux/kali-rolling")
+            self.assertRegex(kali["ociDigest"], r"^sha256:[0-9a-f]{64}$")
+            self.assertEqual(kali["ociPlatform"], f"linux/{architecture}")
+
+    def test_alpine_review_covers_every_audited_origin(self) -> None:
+        audit = load_json(ROOT / "docs/evidence/2026-12-04/alpine-license-audit.json")
+        review = load_json(ROOT / "config/alpine-license-review.json")
+        self.assertEqual(review["distribution"], "alpine")
+        self.assertEqual(review["aportsTag"], "v3.22.8")
+        self.assertEqual(set(review["origins"]), set(audit["origins"]))
+        declarations = {}
+        for row in audit["packages"]:
+            declarations.setdefault(row["origin"], set()).add(row["apkLicenseMetadata"])
+        for origin, entry in review["origins"].items():
+            self.assertEqual(entry["status"], "approved", origin)
+            self.assertEqual(set(entry["declaredLicenses"]), declarations[origin])
+            self.assertTrue(entry["notes"])
+        sources = load_json(ROOT / "licenses" / "SOURCES.json")
+        for item in sources["texts"]:
+            path = ROOT / "licenses" / "spdx" / f"{item['license']}.txt"
+            self.assertEqual(sha256_file(path), item["sha256"])
 
 
 if __name__ == "__main__":

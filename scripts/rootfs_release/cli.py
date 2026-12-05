@@ -80,6 +80,9 @@ def cmd_compliance(args) -> int:
     summary = generate_compliance(
         Path(args.archive), args.distro, args.arch, args.release_version,
         config, Path(args.output_dir),
+        source_manifest=Path(args.source_manifest) if args.source_manifest else None,
+        license_audit=Path(args.license_audit) if args.license_audit else None,
+        audit_materials=Path(args.audit_materials) if args.audit_materials else None,
     )
     print(json.dumps(summary, indent=2, sort_keys=True))
     return 0
@@ -293,8 +296,11 @@ def cmd_build_plan(args) -> int:
                 "arch": architecture,
                 "version": spec["version"],
                 "archive": archive_name(config, distro, architecture),
-                "base_url": base["url"],
-                "base_sha256": base["sha256"],
+                "base_url": base.get("url", ""),
+                "base_sha256": base.get("sha256", ""),
+                "base_oci_image": base.get("ociImage", ""),
+                "base_oci_digest": base.get("ociDigest", ""),
+                "base_oci_platform": base.get("ociPlatform", ""),
                 "rootfs_version": spec["rootfsVersionTemplate"].format(arch=architecture),
                 "aports_tag": spec["upstream"].get("apk", {}).get("aportsTag", ""),
             })
@@ -437,6 +443,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--arch", required=True, choices=ARCHITECTURES)
     p.add_argument("--release-version", required=True)
     p.add_argument("--output-dir", required=True)
+    p.add_argument("--source-manifest")
+    p.add_argument("--license-audit")
+    p.add_argument("--audit-materials")
     p.set_defaults(func=cmd_compliance)
 
     p = sub.add_parser("build-manifests")

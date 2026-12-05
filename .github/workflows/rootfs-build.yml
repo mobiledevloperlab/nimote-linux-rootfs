@@ -96,9 +96,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    # Use the native runner for Ubuntu ARM64 too: its QEMU build has failed
-    # intermittently with allocator corruption. Keep the Alpine build unchanged.
-    runs-on: ${{ matrix.arch == 'arm64' && (matrix.distro == 'ubuntu' || matrix.distro == 'debian' || matrix.distro == 'kali') && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    # ARM64 builds use the native ARM runner. QEMU user-mode has produced
+    # intermittent allocator corruption in several distributions; the native
+    # runner removes that non-deterministic input from every ARM64 build.
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v6
@@ -108,42 +109,49 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - name: Build pinned PRoot 5.4
+      - name: Build pinned PRoot 5.5
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential libtalloc-dev libseccomp-dev
-          curl -fsSL -o /tmp/proot-5.4.0.tar.gz \
-            https://github.com/proot-me/proot/archive/refs/tags/v5.4.0.tar.gz
-          echo "29248aac2a7ce10c3bd5ee5602742ec33b2532310ff9cf73b79f3c133e5a5f68  /tmp/proot-5.4.0.tar.gz" \
+          curl -fsSL -o /tmp/proot-5.5.0.tar.gz \
+            https://github.com/proot-me/proot/archive/refs/tags/v5.5.0.tar.gz
+          echo "287cfb27f58e100b0153006cb352268225bb9ad9d41d9b52ed56d01a22c13e6f  /tmp/proot-5.5.0.tar.gz" \
             | sha256sum -c -
-          tar -xzf /tmp/proot-5.4.0.tar.gz -C "$RUNNER_TEMP"
-          make -C "$RUNNER_TEMP/proot-5.4.0/src" -j"$(nproc)" proot
-          echo "PROOT=$RUNNER_TEMP/proot-5.4.0/src/proot" >> "$GITHUB_ENV"
-      - name: Install pinned QEMU 8.2 for arm64 builds
-        if: matrix.arch == 'arm64' && matrix.distro == 'alpine'
+          tar -xzf /tmp/proot-5.5.0.tar.gz -C "$RUNNER_TEMP"
+          make -C "$RUNNER_TEMP/proot-5.5.0/src" -j"$(nproc)" proot
+          echo "PROOT=$RUNNER_TEMP/proot-5.5.0/src/proot" >> "$GITHUB_ENV"
+      - name: Materialize the pinned OCI base (Kali)
+        if: matrix.base_oci_image != ''
         run: |
-          pkg="$RUNNER_TEMP/qemu-user-static.deb"
-          curl -fsSL --retry 3 -o "$pkg" \
-            https://archive.ubuntu.com/ubuntu/pool/universe/q/qemu/qemu-user-static_8.2.2+ds-0ubuntu1.20_amd64.deb
-          echo "e94a0792dcb65442162635e5c59edde797de30e883e3b6f41927cb9fcdd1dcb2  $pkg" | sha256sum -c -
-          dpkg-deb -x "$pkg" "$RUNNER_TEMP/qemu-8"
-          qemu="$RUNNER_TEMP/qemu-8/usr/bin/qemu-aarch64-static"
-          echo "c01b8a0b2233ebe3b506f3275bf6c8c74f16c11e59d84cda69456eac1d37c87a  $qemu" | sha256sum -c -
-          echo "QEMU_AARCH64=$qemu" >> "$GITHUB_ENV"
+          image="${{ matrix.base_oci_image }}@${{ matrix.base_oci_digest }}"
+          echo "Pulling $image (${{ matrix.base_oci_platform }})"
+          docker pull "$image"
+          docker image inspect "$image" \
+            --format '{{range .RepoDigests}}{{println .}}{{end}}'
+          cid="$(docker create "$image")"
+          docker export "$cid" -o "$RUNNER_TEMP/base.tar"
+          docker rm "$cid"
+          sha="$(sha256sum "$RUNNER_TEMP/base.tar" | awk '{print $1}')"
+          echo "Materialized OCI base $image as $sha"
+          echo "OCI_BASE_FILE=$RUNNER_TEMP/base.tar" >> "$GITHUB_ENV"
+          echo "OCI_BASE_SHA256=$sha" >> "$GITHUB_ENV"
       - name: Build ${{ matrix.distro }}/${{ matrix.arch }}
         env:
           SOURCE_DATE_EPOCH: ${{ needs.plan.outputs.epoch }}
         shell: bash
         run: |
           set +e
+          base_args=(--base-url "${{ matrix.base_url }}" --base-sha256 "${{ matrix.base_sha256 }}")
+          if [[ -n "${{ matrix.base_oci_image }}" ]]; then
+            base_args=(--base-file "$OCI_BASE_FILE" --base-sha256 "$OCI_BASE_SHA256")
+          fi
           bash scripts/build/build-rootfs.sh \
             --distro "${{ matrix.distro }}" \
             --arch "${{ matrix.arch }}" \
             --version "${{ matrix.version }}" \
             --release-version "${{ needs.plan.outputs.version }}" \
-            --base-url "${{ matrix.base_url }}" \
-            --base-sha256 "${{ matrix.base_sha256 }}" \
+            "${base_args[@]}" \
             --rootfs-version "${{ matrix.rootfs_version }}" \
             --output "out/archive" \
             --work "work/${{ matrix.distro }}-${{ matrix.arch }}" 2>&1 | tee rootfs-build.log
@@ -179,7 +187,6 @@ jobs:
           printf '%s\n' "$result"
       - name: Upload archive
         # Actions artifacts in a public repo can distribute package binaries too.
-        if: matrix.distro != 'alpine'
         uses: actions/upload-artifact@v4
         with:
           name: rootfs-archive-${{ matrix.distro }}-${{ matrix.arch }}
@@ -217,6 +224,12 @@ jobs:
           pattern: rootfs-evidence-${{ matrix.distro }}-*
           path: out/evidence
           merge-multiple: true
+      - uses: actions/download-artifact@v4
+        if: matrix.distro == 'alpine'
+        with:
+          pattern: rootfs-archive-alpine-*
+          path: out/archive
+          merge-multiple: true
       - name: Generate corresponding-source bundle from both architectures
         run: |
           if ! result="$(python3 -m scripts.rootfs_release source-bundle \
@@ -240,15 +253,34 @@ jobs:
           path: |
             out/source/SOURCE-BUNDLE-*.tar.gz
             out/source/source-delivery-*.json
-      - name: Collect Alpine licence and copyright audit materials
+      - name: Audit Alpine licences and apply the audited notices
         if: matrix.distro == 'alpine'
         run: |
           python3 -m scripts.audit_alpine_licenses \
             --evidence out/evidence --sources out/source/source-files --output out/audit
+          for arch in arm64 amd64; do
+            python3 -m scripts.rootfs_release compliance \
+              --archive "out/archive/alpine-minimal-$arch.tgz" \
+              --distro alpine --arch "$arch" \
+              --release-version "${{ needs.plan.outputs.version }}" \
+              --output-dir out/evidence \
+              --source-manifest "out/evidence/source-manifest-alpine-$arch.json" \
+              --license-audit out/audit/alpine-license-audit.json \
+              --audit-materials out/audit/materials
+          done
+          cp out/audit/alpine-license-audit.* out/source/
+          cp out/evidence/THIRD_PARTY_NOTICES-alpine-* \
+             out/evidence/compliance-alpine-* out/source/
       - uses: actions/upload-artifact@v4
         if: matrix.distro == 'alpine'
         with:
-          name: alpine-license-audit
+          name: rootfs-source-alpine
           if-no-files-found: error
           retention-days: 7
-          path: out/audit/alpine-license-audit.*
+          compression-level: 0
+          path: |
+            out/source/SOURCE-BUNDLE-*.tar.gz
+            out/source/source-delivery-*.json
+            out/source/alpine-license-audit.*
+            out/source/THIRD_PARTY_NOTICES-alpine-*
+            out/source/compliance-alpine-*

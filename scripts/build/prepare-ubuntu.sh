@@ -26,6 +26,21 @@ mkdir -p /etc/ssh
 : > /etc/ssh/ssh_host_ed25519_key
 
 apt-get -o Acquire::Retries=5 update
+# Install ucf first. Its postinst creates the state directory; PRoot's
+# access() emulation can misreport the state files as unwritable even when they
+# are 0666, which makes openssh-server's postinst fail. Recreate the state and
+# bypass only ucf's build-time `test -w` checks; the actual writes still use
+# normal filesystem permissions.
+apt-get -o Acquire::Retries=5 install -y --no-install-recommends ucf
+mkdir -p /var/lib/ucf
+chmod 777 /var/lib/ucf
+touch /var/lib/ucf/hashfile /var/lib/ucf/registry
+chmod 666 /var/lib/ucf/hashfile /var/lib/ucf/registry
+sed -i 's/\[ ! -w "\$statedir\/hashfile" \]/false/' /usr/bin/ucf
+sed -i 's/\[ ! -w "\$statedir\/registry" \]/false/' /usr/bin/ucfr
+# Current ucf versions combine the existence and write checks in one test.
+sed -i 's/\[ -e "\$statedir\/hashfile" -a ! -w "\$statedir\/hashfile" \]/false/' /usr/bin/ucf
+sed -i 's/\[ -e "\$statedir\/registry" -a ! -w "\$statedir\/registry" \]/false/' /usr/bin/ucfr
 # Keep the pinned Ubuntu Base coherent instead of performing a full in-place
 # distribution upgrade under QEMU. Installing the required packages below may
 # still pull pinned security dependencies from the snapshot.
@@ -52,6 +67,13 @@ while IFS="$(printf '\t')" read -r src ver; do
     done >> /usr/share/nimote/sources.tsv
 done < /tmp/nimote-source-packages.txt
 
+# Rebuild the CA store from the distribution package so the image does not
+# contain the runner's build-time CA certificates.
+if command -v update-ca-certificates >/dev/null 2>&1; then
+    rm -rf /etc/ssl/certs
+    mkdir -p /etc/ssl/certs
+    update-ca-certificates --fresh >/dev/null 2>&1 || update-ca-certificates >/dev/null 2>&1 || true
+fi
 dpkg --audit
 git --version
 ssh -V

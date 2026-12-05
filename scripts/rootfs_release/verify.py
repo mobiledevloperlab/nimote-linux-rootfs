@@ -108,6 +108,9 @@ def verify_release(directory: Path, config: dict, channel: str, version: str,
     distros = tuple(config["distributions"])
     for distro in distros:
         expected.add(manifest_asset_name(distro))
+        if distro == "alpine":
+            expected.add("alpine-license-audit.json")
+            expected.add("alpine-license-audit.md")
         for architecture in ARCHITECTURES:
             expected.add(archive_name(config, distro, architecture))
             expected.add(f"THIRD_PARTY_NOTICES-{distro}-{architecture}.txt")
@@ -128,7 +131,9 @@ def verify_release(directory: Path, config: dict, channel: str, version: str,
     missing = sorted(name for name in expected if not (directory / name).is_file())
     require(not missing, f"release is missing required files: {', '.join(missing)}")
     if require_compliance:
-        allowed = expected | {f"channel-index-{channel}.json"}
+        allowed = expected | {f"channel-index-{channel}.json",
+                            "alpine-license-audit.json",
+                            "alpine-license-audit.md"}
         extra = {path.name for path in directory.iterdir()} - allowed
         require(not extra, f"unexpected assets in scoped release: {sorted(extra)}")
         included_key = load_public_key(directory / f"{channel}-ed25519-public.b64")

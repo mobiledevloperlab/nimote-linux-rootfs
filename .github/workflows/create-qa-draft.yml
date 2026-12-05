@@ -17,7 +17,7 @@ on:
       distribution:
         description: Publication scope; Alpine is build-only pending review
         type: choice
-        options: [core, ubuntu, debian, kali]
+        options: [core, ubuntu, debian, alpine, kali, all]
         default: core
       min_app_version_code:
         description: Minimum NimoteCode versionCode
@@ -55,7 +55,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ needs.build.outputs.tag }}
       VERSION: ${{ needs.build.outputs.version }}
-      DISTROS: ${{ (inputs.distribution == 'core' && 'ubuntu,debian,kali') || inputs.distribution || 'ubuntu,debian,kali' }}
+      DISTROS: ${{ (inputs.distribution == 'all' && 'ubuntu,debian,alpine,kali') || (inputs.distribution == 'core' && 'ubuntu,debian,kali') || inputs.distribution || 'ubuntu,debian,kali' }}
       MIN_APP_VERSION_CODE: ${{ inputs.min_app_version_code || '70' }}
     steps:
       - uses: actions/checkout@v6
@@ -107,7 +107,7 @@ jobs:
           cp dist/archives/*.tgz dist/release/
           cp dist/evidence/* dist/sources/* dist/release/
           cp keys/qa-ed25519-public.b64 LICENSE NOTICE docs/COMPLIANCE.md dist/release/
-          case "$DISTROS" in ubuntu|debian|kali|ubuntu,debian,kali) ;; *) exit 2 ;; esac
+          case "$DISTROS" in ubuntu|debian|alpine|kali|ubuntu,debian,kali|ubuntu,debian,alpine,kali) ;; *) exit 2 ;; esac
           issued_at="$(date -u +%s)"
           python3 -m scripts.rootfs_release --distros "$DISTROS" build-manifests \
             --channel qa --version "$VERSION" --issued-at "$issued_at" \

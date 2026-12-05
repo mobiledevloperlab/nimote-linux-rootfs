@@ -46,6 +46,9 @@ chmod 666 /var/lib/ucf/hashfile /var/lib/ucf/registry
 # is still subject to normal permissions; bypass only this build-time check.
 sed -i 's/\[ ! -w "\$statedir\/hashfile" \]/false/' /usr/bin/ucf
 sed -i 's/\[ ! -w "\$statedir\/registry" \]/false/' /usr/bin/ucfr
+# Current ucf versions combine the existence and write checks in one test.
+sed -i 's/\[ -e "\$statedir\/hashfile" -a ! -w "\$statedir\/hashfile" \]/false/' /usr/bin/ucf
+sed -i 's/\[ -e "\$statedir\/registry" -a ! -w "\$statedir\/registry" \]/false/' /usr/bin/ucfr
 apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
     bash coreutils apt dpkg openssh-server openssh-client git openssl
 
@@ -66,6 +69,13 @@ while IFS="$(printf '\t')" read -r src ver; do
     done >> /usr/share/nimote/sources.tsv
 done < /tmp/nimote-source-packages.txt
 
+# Rebuild the CA store from the distribution package so the image does not
+# contain the runner's build-time CA certificates.
+if command -v update-ca-certificates >/dev/null 2>&1; then
+    rm -rf /etc/ssl/certs
+    mkdir -p /etc/ssl/certs
+    update-ca-certificates --fresh >/dev/null 2>&1 || update-ca-certificates >/dev/null 2>&1 || true
+fi
 dpkg --audit
 git --version
 ssh -V

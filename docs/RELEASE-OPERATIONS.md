@@ -46,8 +46,10 @@ git push origin qa-rootfs-r2026.12.03.1
 `create-qa-draft.yml` then:
 
 1. Checks out the tagged commit and validates the repository.
-2. Builds six images (`core`: Ubuntu, Debian and Kali × arm64/amd64).
-   Alpine is build-only and is never in public QA scope.
+2. Builds the selected scope: `core` is Ubuntu/Debian/Kali, `all` is all four
+   distributions, and a single name builds one distribution; each has arm64
+   and amd64 images on native ARM64/AMD64 runners. Alpine is included only
+   when the reviewed licence audit passes.
 3. Generates package inventory, notices, SBOM, source mapping and compliance
    summaries from the exact archive bytes.
 4. Signs one schema-v1 manifest per selected distro with the QA key in `rootfs-qa`.
@@ -143,9 +145,9 @@ For build-only CI, dispatch **Build RootFS candidate matrix** with a single
 `distribution` (including `alpine`) or `all`. A `ci-rootfs-<distro>-r…` tag
 also selects only that distro. This does not create a Release.
 
-The local equivalent for one ABI uses PRoot 5.4 and, on an AMD64 host when
-cross-building ARM64, `qemu-aarch64-static`. Prefer native ARM64 for Debian
-and Kali. Repeat for the other ABI as needed:
+The local equivalent for one ABI uses the pinned PRoot 5.5 release. Production
+ARM64 builds run on native ARM64 runners; `qemu-aarch64-static` is only a
+fallback for local investigation. Repeat for the other ABI as needed:
 
 ```sh
 bash scripts/build/build-rootfs.sh --distro debian --arch amd64 --version 13 \

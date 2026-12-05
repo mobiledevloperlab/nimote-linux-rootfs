@@ -55,16 +55,8 @@
           }
         },
         "apt": {
-          "snapshotBase": "https://archive.ubuntu.com/ubuntu",
-          "snapshotBaseByArch": {
-            "arm64": "https://ports.ubuntu.com/ubuntu-ports",
-            "amd64": "https://archive.ubuntu.com/ubuntu"
-          },
-          "securitySnapshotBase": "https://security.ubuntu.com/ubuntu",
-          "securitySnapshotBaseByArch": {
-            "arm64": "https://ports.ubuntu.com/ubuntu-ports",
-            "amd64": "https://security.ubuntu.com/ubuntu"
-          },
+          "snapshotBase": "https://snapshot.ubuntu.com/ubuntu/20261202T000000Z",
+          "securitySnapshotBase": "https://snapshot.ubuntu.com/ubuntu/20261202T000000Z",
           "suites": [
             "noble",
             "noble-updates"
@@ -74,8 +66,8 @@
           ],
           "releaseSha256BySuite": {
             "noble": "cdb2f31d809f589719a53c6ad15f255b27569c4059542ada282aaa21b8e164b0",
-            "noble-updates": "de8b72d860ce8f5c279cdc3374c715eff5a62878ca6b9c9d8026f5ddffff8ec4",
-            "noble-security": "364c94ec15e0837aec7f6e99fe823b2d3e7c6852679ad44c70f49fba34d7b8ef"
+            "noble-updates": "b1556d272784b29741bf75209658e6e6dc95ec5fa7ea6141f138da81babcba25",
+            "noble-security": "6662d0df40b19a6dc6ed9dbca3a445bee4c9f2a6d92ef918d33881f865845b92"
           },
           "components": [
             "main",
@@ -99,12 +91,12 @@
       "upstream": {
         "base": {
           "arm64": {
-            "url": "https://images.linuxcontainers.org/images/debian/trixie/arm64/default/20261202_05%3A44/rootfs.tar.xz",
-            "sha256": "7c18b0c79ff97394cb40a30bf07eb044876bd42fd02187e5f9ba5bace6be45a4"
+            "url": "https://raw.githubusercontent.com/debuerreotype/docker-debian-artifacts/657d5664bd8e7d6833fa48225b8110774cc17666/trixie/oci/blobs/rootfs.tar.gz",
+            "sha256": "6bf9dd8e528e8b59aba65241842ec43567ab9ff163d6d444bb4701ece0f11093"
           },
           "amd64": {
-            "url": "https://images.linuxcontainers.org/images/debian/trixie/amd64/default/20261202_05%3A34/rootfs.tar.xz",
-            "sha256": "b78fc2aea8e3f0419985396b0e6fbb21b5b90489ccf39fbf924185b08c3faaaf"
+            "url": "https://raw.githubusercontent.com/debuerreotype/docker-debian-artifacts/865e49bb5782df1fa4b4c4d8d474e3583b67bfda/trixie/oci/blobs/rootfs.tar.gz",
+            "sha256": "133e21d3e00f3d2179ee10bc16a86f143abd8d09d42089b8b8542a3f01c80448"
           }
         },
         "apt": {
@@ -191,12 +183,14 @@
       "upstream": {
         "base": {
           "arm64": {
-            "url": "https://images.linuxcontainers.org/images/kali/current/arm64/default/20261201_17%3A14/rootfs.tar.xz",
-            "sha256": "71c1b24274384bf9e70d8b1f18465838f74be420d4d7d0e4d47117da4eb8f293"
+            "ociImage": "kalilinux/kali-rolling",
+            "ociDigest": "sha256:80e771716fe1835fb3c9692039714e262a976e0fa6e2e8b4a87f837940b904e2",
+            "ociPlatform": "linux/arm64"
           },
           "amd64": {
-            "url": "https://images.linuxcontainers.org/images/kali/current/amd64/default/20261201_17%3A14/rootfs.tar.xz",
-            "sha256": "d0f87ece943bc820e7274111471fb7fef42268b8197cc1ef12252000b6cef134"
+            "ociImage": "kalilinux/kali-rolling",
+            "ociDigest": "sha256:0ceb4a9b0053cfce15826580b25f647be22d781b88eaab584a6245ba6e10a7b3",
+            "ociPlatform": "linux/amd64"
           }
         },
         "apt": {
