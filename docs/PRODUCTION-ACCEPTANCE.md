@@ -126,3 +126,19 @@ Debian 13 的**构建、SBOM、notices、对应源码和合规门已通过真实
 **Debian amd64 仍未做 Android x86_64 运行验收**（无模拟器/设备）；设备端刻意的下载中断/断点续传/DNS 故障恢复仍未复测。Stable 未发布。
 
 证据：[Debian QA 真机验收](evidence/2026-12-05/debian-qa-device-acceptance.md)、[原始输出](evidence/2026-12-05/debian-qa-device/)、[密钥轮换影响](evidence/2026-12-04/qa-key-rotation.md)。
+
+### 2026-12-05 post-release 归档复验
+
+运行 [47477316522](https://github.com/mobiledevloperlab/nimote-linux-rootfs/actions/runs/47477316522)（`Post-release RootFS verification`，`channel=qa`、`release_version=r2026.12.04.12`、`distribution=debian`、`download_archives=true`）成功。GitHub Actions 实际下载了两个 Debian 归档并验证签名 manifest、channel index、compliance、对应源码包和 SHA-256：
+
+- arm64 `4bdf42b0559fdc6844f06799f8c95f2849118e3ea5d93bf561a1e684d1c87fe6`
+- amd64 `2f230d99d43e1fad9e9d6cab547d474e56a0c8985b8584b1ae2b1068136688fa`
+
+这补足了本机因下载速度过慢未完成的两架构归档字节复验。证据：[post-release 记录](evidence/2026-12-05/post-release-verify-47477316522.md)。
+
+### 需要人工处理
+
+1. Debian amd64 的 Android 运行验收：当前无 `/dev/kvm`、无 Android Emulator/system-images、无 x86_64 设备；需提供可用模拟器/设备安装 APK 2074 并跑 Debian QA Activity。
+2. 设备端下载中断/断点续传/DNS 故障注入：PKG110 Wi-Fi 的 IPv6 无路由，App 访问 `api.github.com` 间歇 TLS abort；需要稳定 IPv4 网络或明确授权临时修改设备网络设置。
+3. Flutter 终端 UI 自动化：已用主机 OpenSSH 完成真实登录/PTY/重连，但没有 UI 自动化驱动 Flutter 终端页面。
+4. Stable：未发布、无独立 Stable key/Secret；需要单独 ceremony 和 `verify_only=true` + `VERIFY_STABLE` 授权。
