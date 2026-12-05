@@ -18,6 +18,20 @@ from .common import (
 from .manifest import envelope_for, verify_envelope, validate_payload
 
 
+def retag_compliance_summaries(directory: Path, distros: tuple[str, ...],
+                               qa_version: str, stable_version: str) -> None:
+    """Retag the copied summaries without changing their compliance result."""
+    for distro in distros:
+        for architecture in ARCHITECTURES:
+            path = directory / f"compliance-{distro}-{architecture}.json"
+            summary = load_json(path)
+            require(summary.get("releaseVersion") == qa_version,
+                    f"{path.name}: expected the verified QA version {qa_version}")
+            summary["qaReleaseVersion"] = qa_version
+            summary["releaseVersion"] = stable_version
+            write_json(path, summary)
+
+
 def promote_manifests(qa_dir: Path, config: dict, qa_version: str,
                       stable_version: str, issued_at: int, base_url: str,
                       qa_public_key, stable_private_key,

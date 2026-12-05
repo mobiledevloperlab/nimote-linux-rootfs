@@ -8,6 +8,7 @@ import gzip
 import io
 import json
 import os
+import shutil
 import tarfile
 import tempfile
 import unittest
@@ -24,11 +25,12 @@ from scripts.rootfs_release.common import (
     canonical,
     load_configs,
     load_json,
+    sha256_file,
 )
 from scripts.rootfs_release.compliance import generate as generate_compliance
 from scripts.rootfs_release.index import build_index, verify_index
-from scripts.rootfs_release.inventory import build_inventory
-from scripts.rootfs_release.promote import promote_manifests
+from scripts.rootfs_release.inventory import build_inventory, build_inventory_from_payloads
+from scripts.rootfs_release.promote import promote_manifests, retag_compliance_summaries
 from scripts.rootfs_release.manifest import (
     build_manifests,
     envelope_for,
@@ -177,6 +179,9 @@ class ReleaseTests(unittest.TestCase):
     def test_single_distribution_and_reject_out_of_scope_archive(self) -> None:
         self._verify_scope(("debian",))
 
+    def test_core_distribution_scope(self) -> None:
+        self._verify_scope(("ubuntu", "debian", "kali"))
+
     def _verify_scope(self, distros: tuple[str, ...]) -> None:
         config = load_configs(ROOT)
         config["distributions"] = {name: config["distributions"][name] for name in distros}
@@ -249,20 +254,101 @@ class ReleaseTests(unittest.TestCase):
                         payloads, private, prerelease=True)
             public_key_path = root / "public.b64"
             public_key_path.write_text(private_key_public_b64(private))
+            (release / "qa-ed25519-public.b64").write_bytes(public_key_path.read_bytes())
+            for name in ("LICENSE", "NOTICE", "COMPLIANCE.md"):
+                (release / name).write_text("test legal evidence\n")
+            if distros == ("debian",):
+                bundle = release / "SOURCE-BUNDLE-debian.tar.gz"
+                make_tar(bundle, {"source.txt": b"source fixture"})
+                (release / "source-delivery-debian.json").write_text(json.dumps({"bundle": {
+                    "filename": bundle.name, "sha256": sha256_file(bundle), "size": bundle.stat().st_size,
+                }}))
             names = [path.name for path in release.iterdir() if path.is_file()]
             write_sha256sums(release, names)
             report = verify_release(release, config, "qa", version, public_key_path,
                                     repository="example/repo", require_compliance=True,
-                                    require_channel_index=True)
+                                    require_channel_index=True,
+                                    require_source_bundles=(distros == ("debian",)))
             self.assertEqual(report["distributions"], len(distros))
+            if distros == ("debian",):
+                self._verify_stable_promotion(root, release, config, private, version)
+            notice = release / "NOTICE"
+            notice.unlink()
+            with self.assertRaisesRegex(ReleaseError, "missing required files: NOTICE"):
+                verify_release(release, config, "qa", version, public_key_path,
+                               repository="example/repo", require_compliance=True,
+                               require_channel_index=True,
+                               require_source_bundles=(distros == ("debian",)))
+            notice.write_text("test legal evidence\n")
             if "alpine" not in distros:
                 (release / "alpine-minimal-arm64.tgz").write_bytes(b"out of scope")
                 with self.assertRaisesRegex(ReleaseError, "archive scope mismatch"):
                     verify_release(release, config, "qa", version, public_key_path,
                                    repository="example/repo", require_compliance=True)
 
+    def _verify_stable_promotion(self, root, qa_dir, config, qa_key, qa_version):
+        stable_dir = root / "stable"
+        shutil.copytree(qa_dir, stable_dir, ignore=shutil.ignore_patterns(
+            "manifest-*.json", "channel-index-qa.json", "qa-ed25519-public.b64", "SHA256SUMS"))
+        stable_version = "r2026.12.02"
+        stable_key = Ed25519PrivateKey.generate()
+        config["channels"]["stable"]["publicKeyFingerprintSha256"] = ""
+        public = stable_dir / "stable-ed25519-public.b64"
+        public.write_text(private_key_public_b64(stable_key))
+        payloads = promote_manifests(
+            qa_dir, config, qa_version, stable_version, 2,
+            f"https://github.com/example/repo/releases/download/rootfs-{stable_version}",
+            qa_key.public_key(), stable_key, stable_dir)
+        build_inventory_from_payloads(stable_dir, config, "stable", stable_version, payloads)
+        (stable_dir / "release-notes.md").write_text(f"Release: rootfs-{stable_version}\n")
+        names = [path.name for path in stable_dir.iterdir()]
+        write_sha256sums(stable_dir, names)
+        options = dict(repository="example/repo", require_compliance=True, require_source_bundles=True)
+        with self.assertRaisesRegex(ReleaseError, "compliance releaseVersion mismatch"):
+            verify_release(stable_dir, config, "stable", stable_version, public, **options)
+        retag_compliance_summaries(stable_dir, ("debian",), qa_version, stable_version)
+        write_sha256sums(stable_dir, names)
+        verify_release(stable_dir, config, "stable", stable_version, public, **options)
+        bundle = "SOURCE-BUNDLE-debian.tar.gz"
+        self.assertEqual(sha256_file(qa_dir / bundle), sha256_file(stable_dir / bundle))
+        for arch in ("arm64", "amd64"):
+            name = archive_name(config, "debian", arch)
+            self.assertEqual(sha256_file(qa_dir / name), sha256_file(stable_dir / name))
+            summary = load_json(stable_dir / f"compliance-debian-{arch}.json")
+            self.assertEqual(summary["qaReleaseVersion"], qa_version)
+            self.assertEqual(summary["status"], load_json(qa_dir / f"compliance-debian-{arch}.json")["status"])
+
 
 class PromotionTests(unittest.TestCase):
+    def test_retag_compliance_changes_only_version_metadata(self) -> None:
+        qa_version = "r2026.12.04.12"
+        stable_version = "r2026.12.05"
+        original = {
+            "schemaVersion": 1,
+            "distribution": "debian",
+            "distributionVersion": "13",
+            "architecture": "arm64",
+            "releaseVersion": qa_version,
+            "archive": {"sha256": "a" * 64, "compressedSize": 123},
+            "counts": {"packages": 202},
+            "status": {"overall": "pass", "sourceDelivery": "complete"},
+            "blockers": [],
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            for architecture in ("arm64", "amd64"):
+                path = directory / f"compliance-debian-{architecture}.json"
+                path.write_text(json.dumps({**original, "architecture": architecture}))
+            retag_compliance_summaries(directory, ("debian",), qa_version, stable_version)
+            summary = load_json(directory / "compliance-debian-arm64.json")
+            self.assertEqual(summary["releaseVersion"], stable_version)
+            self.assertEqual(summary["qaReleaseVersion"], qa_version)
+            for key in ("distribution", "distributionVersion", "architecture",
+                        "archive", "counts", "status", "blockers", "schemaVersion"):
+                self.assertEqual(summary[key], original[key])
+            with self.assertRaisesRegex(ReleaseError, "expected the verified QA version"):
+                retag_compliance_summaries(directory, ("debian",), qa_version, stable_version)
+
     def test_promote_preserves_archive_hashes_and_index(self) -> None:
         config = load_configs(ROOT)
         config["channels"]["stable"]["publicKeyFingerprintSha256"] = ""
