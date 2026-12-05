@@ -105,7 +105,10 @@ jobs:
         run: |
           mkdir -p dist/release
           cp dist/archives/*.tgz dist/release/
-          cp dist/evidence/* dist/sources/* dist/release/
+          cp dist/evidence/* dist/release/
+          # Alpine source-job outputs intentionally replace the build-time notices
+          # and compliance summaries after the audited texts are generated.
+          cp dist/sources/* dist/release/
           cp keys/qa-ed25519-public.b64 LICENSE NOTICE docs/COMPLIANCE.md dist/release/
           case "$DISTROS" in ubuntu|debian|alpine|kali|ubuntu,debian,kali|ubuntu,debian,alpine,kali) ;; *) exit 2 ;; esac
           issued_at="$(date -u +%s)"
