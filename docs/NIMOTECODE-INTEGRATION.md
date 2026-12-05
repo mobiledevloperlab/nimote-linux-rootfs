@@ -37,7 +37,9 @@ It then fetches the flat asset:
 https://github.com/<owner>/<repo>/releases/download/<tag>/manifest-<distro>.json
 ```
 
-The selection is cached per distribution for 10 minutes. The archive URLs in
+The selection is cached per distribution for 10 minutes. Only the first 20
+GitHub Release entries are queried; an infrequently released distro can fall
+out of this window as other distros publish. The archive URLs in
 the signed payload point at the same tag:
 
 ```text
@@ -63,8 +65,9 @@ One envelope describes one distribution:
 }
 ```
 
-The client verifies the exact decoded payload bytes and then requires that the
-bytes are canonical JSON (sorted keys, compact separators). The payload contains:
+The client verifies the exact decoded payload bytes before parsing them. The
+repository producer and verifier additionally use canonical JSON (sorted keys,
+compact separators). The payload contains:
 
 ```json
 {
@@ -136,23 +139,15 @@ creates ambiguity. The legacy QA release has one; new releases do not.
 
 ## Current client trust state (important)
 
-The current NimoteCode checkout is still configured for **QA**:
+A current QA download build must use `qa` and pin
+[`qa-ed25519-public.b64`](../keys/qa-ed25519-public.b64). A legacy-only QA
+build cannot validate releases signed after rotation. The dual-key QA setup
+accepts the legacy key only for `r2026.12.02.1`.
 
-```text
-LOCAL_LINUX_ROOTFS_RELEASE_CHANNEL=qa
-LOCAL_LINUX_ROOTFS_PUBLIC_KEY=Mdx3wokRyJxVJOCsY201QPDDOjx6MJrS2/w/apVLzq4=
-```
-
-That Base64 value is the QA public key with SHA-256
-`9eb9f82652b3e3847f7c6561999131bb061e013304ec863a4f6eb34b10d3f2de`.
-It is not a stable key. A stable release cannot be consumed by this build even
-if it is published: the client would reject the stable manifest signature and
-would only follow prereleases because its channel is `qa`.
-
-A future production client build must pin the stable public key and set
-`LOCAL_LINUX_ROOTFS_RELEASE_CHANNEL=stable`. Do not switch the production
-channel to stable before that build is ready; do not reuse the QA key for
-Stable.
+A Stable download build must use `stable` and pin
+[`stable-ed25519-public.b64`](../keys/stable-ed25519-public.b64), with no QA
+key fallback. Having a public key file does not establish that a production
+APK actually embeds it. Bundled builds do not use this Release flow.
 
 ## Signed channel index
 
@@ -179,13 +174,17 @@ second source of truth for the current client.
 
 ## Historical-version compatibility
 
-Old releases remain published and discoverable through the GitHub API. The
-current client selects the newest matching release for its channel; it does not
-delete or migrate historical environments automatically. A client that already
-accepted a newer `issuedAt` rejects an older envelope, so rollback must be a new
-release with a newer `issuedAt`. Existing documented fields remain optional or
-backward-compatible; new fields such as the channel index and source evidence
-are additive assets.
+The client selects the newest matching release returned by GitHub for its
+channel and distro. Historical tags are not necessarily discoverable if the
+API does not return a Release. A client that accepted a newer `issuedAt`
+rejects an older envelope. A rollback image intended for future installs must
+therefore be published as a new release with a newer `issuedAt`.
+
+`RootfsInstaller` bootstraps in staging, commits a fresh install by atomic
+rename, and removes staging on failure. Non-fresh environments are rejected
+with `alreadyInstalled` rather than overwritten. This protects existing user
+data but is **not** in-place RootFS update or rollback of an installed image.
+APK upgrades that preserve an existing RootFS are separate acceptance cases.
 
 ## Post-release acceptance
 

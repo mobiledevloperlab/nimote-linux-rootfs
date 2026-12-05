@@ -2,13 +2,18 @@ name: Build RootFS candidate matrix
 
 on:
   push:
-    tags: ["ci-rootfs-r*", "ci-rootfs-ubuntu-r*", "ci-rootfs-debian-r*", "ci-rootfs-kali-r*"]
+    tags: ["ci-rootfs-r*", "ci-rootfs-ubuntu-r*", "ci-rootfs-debian-r*", "ci-rootfs-alpine-r*", "ci-rootfs-kali-r*"]
   workflow_dispatch:
     inputs:
       release_version:
         description: Candidate QA version (rYYYY.MM.DD.N); no release is created
         required: true
         type: string
+      distribution:
+        description: Build-only scope; Alpine archives are not uploaded
+        type: choice
+        options: [all, ubuntu, debian, alpine, kali]
+        default: all
   workflow_call:
     inputs:
       release_version:
@@ -61,12 +66,12 @@ jobs:
         env:
           CHANNEL: ${{ inputs.channel || 'qa' }}
           VERSION: ${{ inputs.release_version }}
-          DISTROS: ${{ inputs.distros }}
+          DISTROS: ${{ inputs.distros || (inputs.distribution != 'all' && inputs.distribution) || '' }}
         run: |
           if [[ -z "$VERSION" ]]; then
             ref="${GITHUB_REF_NAME#ci-rootfs-}"
             case "$ref" in
-              ubuntu-r*|debian-r*|kali-r*) DISTROS="${ref%%-*}"; ref="${ref#*-}" ;;
+              ubuntu-r*|debian-r*|alpine-r*|kali-r*) DISTROS="${ref%%-*}"; ref="${ref#*-}" ;;
             esac
             VERSION="$ref"
           fi
@@ -91,9 +96,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    # Native Kali/Debian ARM64 avoids QEMU user-mode memory corruption and
-    # openssh-server postinst aborts observed on x86_64 runners.
-    runs-on: ${{ matrix.arch == 'arm64' && (matrix.distro == 'kali' || matrix.distro == 'debian') && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    # Use the native runner for Ubuntu ARM64 too: its QEMU build has failed
+    # intermittently with allocator corruption. Keep the Alpine build unchanged.
+    runs-on: ${{ matrix.arch == 'arm64' && (matrix.distro == 'ubuntu' || matrix.distro == 'debian' || matrix.distro == 'kali') && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v6
@@ -116,7 +121,7 @@ jobs:
           make -C "$RUNNER_TEMP/proot-5.4.0/src" -j"$(nproc)" proot
           echo "PROOT=$RUNNER_TEMP/proot-5.4.0/src/proot" >> "$GITHUB_ENV"
       - name: Install pinned QEMU 8.2 for arm64 builds
-        if: matrix.arch == 'arm64' && (matrix.distro == 'ubuntu' || matrix.distro == 'alpine')
+        if: matrix.arch == 'arm64' && matrix.distro == 'alpine'
         run: |
           pkg="$RUNNER_TEMP/qemu-user-static.deb"
           curl -fsSL --retry 3 -o "$pkg" \

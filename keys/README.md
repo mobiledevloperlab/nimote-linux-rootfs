@@ -5,7 +5,7 @@ encoded as Base64 may be committed here:
 
 - `qa-ed25519-public.b64` (current QA key)
 - `qa-ed25519-public-legacy.b64` (previous QA key, retained for historical verification)
-- `stable-ed25519-public.b64` (not provisioned yet)
+- `stable-ed25519-public.b64` (Stable key)
 
 Private keys are generated, backed up and used offline. They must not be
 committed, uploaded as workflow artifacts, printed to logs, or passed as
@@ -34,12 +34,9 @@ Legacy QA key (do not use for new signatures):
 
 ## Stable
 
-**Not provisioned.** No stable public key, private key, secret or fingerprint
-exists in this repository. Do not generate or commit one to make CI green. The
-stable draft workflow fails with a clear message until the offline ceremony in
-[`../docs/KEY-CEREMONY.md`](../docs/KEY-CEREMONY.md) is complete.
-
-Expected locations after the ceremony:
+The Stable public key and fingerprint are provisioned. The workflow checks that
+its protected signing secret matches before signing. Provisioning is not proof
+of a successful Stable promotion or a production client build.
 
 - public key: `keys/stable-ed25519-public.b64`
 - fingerprint: `config/channels.json` →
@@ -59,24 +56,10 @@ Expected locations after the ceremony:
 
 ## Private key storage (outside Git)
 
-`keys/` is public-key-only. Do not place a private key here or anywhere in the
-repository. The protected local key store created for this workspace is:
-
-```text
-/home/dev/.nimote-keys/   (mode 0700)
-  README.md               (mode 0600, instructions only)
-  qa-ed25519-private.*    (expected only after the authorised holder provides it)
-```
-
-The previous QA private key was not found in `/workspace/nimotecode`,
-`/workspace`, the local Git history, dangling objects, or `/home/dev/.ssh`
-(see [the search record](../docs/evidence/2026-12-04/qa-key-search.md)).
-The owner authorised a QA key rotation on 2026-12-04. The new private key is
-stored outside Git at:
-
-```text
-/home/dev/.nimote-keys/qa-rotation-2026-12-04/ed25519-private.pem   (0600)
-```
+`keys/` is public-key-only. Keep private keys outside any checkout, with
+mode `0600` in a protected directory. The owner authorised the
+[QA rotation](../docs/evidence/2026-12-04/qa-key-rotation.md) on 2026-12-04
+because the previous private key was unavailable.
 
 The old public key remains committed as `keys/qa-ed25519-public-legacy.b64`
 so historical releases still verify. Do not delete it until no supported client

@@ -35,11 +35,7 @@ SPPXTeO5CSMuNAQQs3HL577OxpN26HG8iWzbRwzeOao=
 Mdx3wokRyJxVJOCsY201QPDDOjx6MJrS2/w/apVLzq4=
 ```
 
-新 QA 私钥只存在于工作区之外：
-
-```text
-/home/dev/.nimote-keys/qa-rotation-2026-12-04/ed25519-private.pem   0600
-```
+新 QA 私钥保存在工作区之外的受保护目录，文件权限为 `0600`。
 
 没有把私钥写入 Git、Release、Artifact、聊天或命令行参数。
 

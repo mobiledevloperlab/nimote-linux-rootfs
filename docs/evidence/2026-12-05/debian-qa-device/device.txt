@@ -1,5 +1,5 @@
 List of devices attached
-d0c093ca               device usb:3-4 product:PKG110 model:PKG110 device:OP5D2BL1 transport_id:3
+<serial redacted>      device product:PKG110 model:PKG110
 
 PKG110
 16

@@ -46,10 +46,11 @@ git push origin qa-rootfs-r2026.12.03.1
 `create-qa-draft.yml` then:
 
 1. Checks out the tagged commit and validates the repository.
-2. Builds eight images (`4 distributions × arm64/amd64`) from the pinned bases.
+2. Builds six images (`core`: Ubuntu, Debian and Kali × arm64/amd64).
+   Alpine is build-only and is never in public QA scope.
 3. Generates package inventory, notices, SBOM, source mapping and compliance
    summaries from the exact archive bytes.
-4. Signs four schema-v1 manifests with the QA key in `rootfs-qa`.
+4. Signs one schema-v1 manifest per selected distro with the QA key in `rootfs-qa`.
 5. Creates a draft, verifies it, publishes it as a Pre-release, then downloads
    the published assets again and verifies signature, size and SHA-256.
 
@@ -59,6 +60,7 @@ Run **QA RootFS prerelease** with:
 
 - `release_version`: e.g. `r2026.12.03.1`
 - `source_commit`: the reviewed commit
+- `distribution`: `ubuntu`, `debian`, `kali`, or `core` (all three)
 - `min_app_version_code`: normally `70`
 - `confirm`: `BUILD_QA`
 
@@ -72,21 +74,25 @@ accepted QA prerelease.
 1. Run **Promote a QA release to Stable** with:
    - `qa_version`: the accepted QA version (for example `r2026.12.03.1`);
    - `stable_version`: the new stable version (for example `r2026.12.03`);
-   - `confirm`: `PROMOTE_STABLE`.
+   - `distribution`: exactly the scope of the accepted QA release;
+   - `verify_only`: `true`, with `confirm=VERIFY_STABLE`. Only with separate
+     publication authorization use `verify_only=false` and `confirm=PROMOTE_STABLE`.
 2. The job enters `rootfs-production`, verifies the stable key against the
    committed public key, downloads the QA release and verifies its QA signatures,
    channel index, archive hashes and compliance.
-3. It copies the QA archives and evidence, re-signs only the manifests and
-   channel index with the stable key, and points the archive URLs at the stable
-   tag. The archive bytes are unchanged.
-4. It generates corresponding-source bundles from the QA evidence, requires every
-   compliance summary to be `pass`, and verifies the complete stable bundle.
-5. It creates a stable draft at the QA tag commit, verifies it, publishes it, and
-   re-downloads the published bytes through the client discovery path.
+3. It copies the exact QA archives, legal materials and source bundles. It
+   re-signs the distro manifests with the Stable key, points the archive URLs
+   at the Stable tag, and records the QA version in the copied compliance
+   summaries. It checks the SHA-256 of each archive against the QA copy.
+4. It requires every compliance summary to be `pass` and verifies the complete
+   Stable bundle. Verify-only stops here without creating a tag or release.
+5. After explicit publication authorization, it creates a Stable draft at the
+   QA tag commit, publishes it, and re-downloads the published bytes through
+   the client discovery path.
 
 If the QA release is missing an index, has `review` compliance or has incomplete
-source evidence, no stable draft is created. The `confirm` input is the manual
-maintainer authorization; no second-person review is required.
+source evidence, no Stable draft is created. Review the independent device and
+hash-comparison evidence before authorizing public Stable publication.
 
 ## 5. What each job verifies
 
@@ -99,7 +105,7 @@ maintainer authorization; no second-person review is required.
 - `compliance` — notices, package inventory, CycloneDX SBOM, source manifest and
   per-image blockers from the real package database and shipped licence files.
 - `build-manifests` — exact schema-v1 payloads consumed by the Android client.
-- `verify-release` — all required files, `SHA256SUMS`, four signatures, both
+- `verify-release` — all required files, `SHA256SUMS`, per-distro signatures, both
   architectures, inventory consistency and compliance status.
 - `verify-remote` — the real GitHub discovery path, flat
   `manifest-<distro>.json` assets, downloaded archive size/SHA-256 and
@@ -122,8 +128,8 @@ The Android protocol is not changed by this repository. See
 5. Add the distribution to the unit tests and run a QA release before any stable
    promotion.
 
-The build matrix and release manifests are generated from the config, so no
-workflow edit is needed for another apt/apk distribution with the same shape.
+The matrix and manifest contents come from config. Public workflow scopes
+are explicit allowlists and must not be widened without compliance review.
 
 ## 7. Local dry checks before dispatch
 
@@ -133,27 +139,32 @@ bash scripts/verify-local.sh
 python3 -m scripts.rootfs_release build-plan --channel qa --version r2026.12.03.1
 ```
 
-The build itself requires PRoot 5.4 and `qemu-aarch64-static` for ARM64.
-GitHub's `ubuntu-latest` runner installs QEMU and builds PRoot 5.4 in the
-workflow; the older distro PRoot 5.1 package has a `statx` path-translation bug
-that breaks `ucf`/`openssh-server` configuration. For a local all-distribution
-build and optional signed bundle verification:
+For build-only CI, dispatch **Build RootFS candidate matrix** with a single
+`distribution` (including `alpine`) or `all`. A `ci-rootfs-<distro>-r…` tag
+also selects only that distro. This does not create a Release.
+
+The local equivalent for one ABI uses PRoot 5.4 and, on an AMD64 host when
+cross-building ARM64, `qemu-aarch64-static`. Prefer native ARM64 for Debian
+and Kali. Repeat for the other ABI as needed:
 
 ```sh
-bash scripts/build/build-all.sh \
-  --release-version r2026.12.03.1 \
-  --output /tmp/rootfs-build --work /tmp/rootfs-work
+bash scripts/build/build-rootfs.sh --distro debian --arch amd64 --version 13 \
+  --release-version r2026.12.03.1 --output ./out/archive --work ./work/debian-amd64
+python3 -m scripts.rootfs_release compliance --distro debian --arch amd64 \
+  --archive ./out/archive/debian-minimal-amd64.tgz \
+  --release-version r2026.12.03.1 --output-dir ./out/evidence
 ```
 
 ## 8. Evidence retained with each release
 
-- eight archives and four signed manifests;
+- two archives and one signed manifest per selected distro;
 - `SHA256SUMS`, `inventory.json`, release notes;
 - per-image `THIRD_PARTY_NOTICES-<distro>-<arch>.txt`;
 - per-image `packages-<distro>-<arch>.json`;
 - per-image `source-manifest-<distro>-<arch>.json`;
 - per-image `sbom-<distro>-<arch>.cdx.json`;
 - per-image `compliance-<distro>-<arch>.json`;
+- `SOURCE-BUNDLE-<distro>.tar.gz` and `source-delivery-<distro>.json`;
 - the channel public key, `LICENSE`, `NOTICE` and `COMPLIANCE.md`.
 
 ## 9. Ubuntu identity disclosure

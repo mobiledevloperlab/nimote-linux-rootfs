@@ -25,8 +25,8 @@ Legacy QA fingerprint (historical verification only):
 9eb9f82652b3e3847f7c6561999131bb061e013304ec863a4f6eb34b10d3f2de
 ```
 
-The current stable key is **not provisioned**. Do not generate it in CI and do
-not commit one to make a workflow green.
+The current Stable public key is provisioned; see [keys](../keys/README.md).
+Use the ceremony below only for authorized provisioning or rotation, never in CI.
 
 ## Stable-key ceremony (offline)
 
