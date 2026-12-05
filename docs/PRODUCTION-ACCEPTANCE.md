@@ -104,3 +104,25 @@ Debian 13 的**构建、SBOM、notices、对应源码和合规门已通过真实
 - 说明：`EnvironmentUpgradeQaActivity mode=verify` 在 SSH 启动后因未预置升级 fixture 报 `bootstrapFailed`，不是 SSH 启动失败；真实登录使用主机 OpenSSH 连接 App 的 guest sshd，未做 Flutter UI 终端自动化。
 
 因此 SSH 启动 blocker 已解除；发布 blocker 仍是 `rootfs-qa` 缺少既有 QA 签名 Secret，新 Debian QA 仍未创建。证据：[SSH 复测](evidence/2026-12-04/arm64-ssh-success.md) 和 [原始输出](evidence/2026-12-04/arm64-ssh/)。
+
+## 2026-12-05 Debian 13 ARM64 QA 端到端通过
+
+新 QA `qa-rootfs-r2026.12.04.12` 已发布（immutable prerelease，23 assets）。PKG110 / Android 16 / arm64-v8a 真机使用隔离 QA APK 2074：
+
+- 客户端发现 `qa-rootfs-r2026.12.04.12`，公网下载 Debian arm64 `110,471,745` bytes；
+  SHA-256 `4bdf42b0559fdc6844f06799f8c95f2849118e3ea5d93bf561a1e684d1c87fe6`
+  与签名 manifest 一致。
+- 解包、bootstrap、sshd 启动、health check 通过，`state=running`。
+- 真实 SSH 登录通过：Debian GNU/Linux 13 (trixie)、aarch64、OpenSSH 10.0p2、
+  Git 2.47.3、`dpkg --audit` 无输出。
+- PTY `/dev/pts/0`、`stty 40 100` 通过；断开重连通过。
+- App force-stop 后重启，sshd 以新端口重新启动，`DEBIAN_RESTART_LOGIN_OK`。
+- APK 2073→2074 原地升级成功，Debian environment、RootFS
+  `debian-13-arm64-20261202`、generation `63b41f53-18d3-4aa1-a202-ceb68968e543`、
+  `central-l2s-v1` 全部保留。
+- 新 QA manifest 用新 QA 公钥验签成功，legacy 公钥验证失败（轮换预期）；
+  channel index、SHA256SUMS 和 GitHub asset digest 全部匹配；两架构 compliance `pass`。
+
+**Debian amd64 仍未做 Android x86_64 运行验收**（无模拟器/设备）；设备端刻意的下载中断/断点续传/DNS 故障恢复仍未复测。Stable 未发布。
+
+证据：[Debian QA 真机验收](evidence/2026-12-05/debian-qa-device-acceptance.md)、[原始输出](evidence/2026-12-05/debian-qa-device/)、[密钥轮换影响](evidence/2026-12-04/qa-key-rotation.md)。
