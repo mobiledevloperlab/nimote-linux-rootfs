@@ -1,6 +1,6 @@
 # ARM64 真机验收
 
-**状态：SSH 路径已通过，仍有发布 blocker。** 已连接 ARM64 真机：历史 QA 发现与验签、使用经验证缓存的安装与 Guest 命令、APK 升级数据保留有实际记录。设备解锁/awake 后，生产 `start()` 成功，真实 SSH 登录、PTY、断开重连、App 重启后重连和短时间后台均通过；此前 `sshdStartupFailed` 与锁屏/离线状态强相关。见 [SSH 复测](evidence/2026-12-04/arm64-ssh-success.md)。手机完整公网下载中断、新 Debian QA 未发布、客户端 UI 终端未做 UI 自动化验收。缓存取包、Host/QEMU、客户端单测均不替代完整真机验收。
+**状态：Debian 13 ARM64 QA 已端到端通过。** PKG110 / Android 16 真机使用隔离 QA APK 2074 发现了 `qa-rootfs-r2026.12.04.12`，完成 Debian arm64 公网下载、SHA-256 校验、解包、bootstrap、sshd 启动、真实 SSH 登录、PTY、断开重连、App 重启后登录，以及 2073→2074 原地升级数据保留。Debian amd64 仅完成发布/签名/哈希/compliance 验证，未做 Android x86_64 运行验收；设备端刻意的下载中断/断点续传/DNS 恢复仍未复测。见 [Debian QA 真机验收](evidence/2026-12-05/debian-qa-device-acceptance.md) 和 [SSH 复测](evidence/2026-12-04/arm64-ssh-success.md)。
 
 ## 准备和执行记录
 

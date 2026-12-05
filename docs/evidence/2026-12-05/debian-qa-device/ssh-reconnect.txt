@@ -1,0 +1,6 @@
+--- first session
+DEBIAN_SESSION_OPEN
+--- reconnect
+DEBIAN_RECONNECT_OK
+Sat Dec  5 04:07:52 UTC 2026
+exit=0
