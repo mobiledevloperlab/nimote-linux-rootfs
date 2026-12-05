@@ -19,6 +19,13 @@ apk add --no-cache bash coreutils ca-certificates openssh openssh-client git tzd
 apk info -v > /usr/share/nimote/packages.tsv
 printf '%s\n' "$(cat /etc/alpine-release 2>/dev/null || true)" > /usr/share/nimote/alpine-release
 
+# Rebuild the CA store from the distribution package so the image does not
+# contain the runner's build-time CA certificates.
+if command -v update-ca-certificates >/dev/null 2>&1; then
+    rm -rf /etc/ssl/certs
+    mkdir -p /etc/ssl/certs
+    update-ca-certificates --fresh >/dev/null 2>&1 || update-ca-certificates >/dev/null 2>&1 || true
+fi
 git --version
 ssh -V
 apk --version

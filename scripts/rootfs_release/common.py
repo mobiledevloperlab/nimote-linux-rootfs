@@ -217,8 +217,18 @@ def validate_configs(distributions: dict, channels: dict) -> None:
         for architecture in ARCHITECTURES:
             base = spec["upstream"].get("base", {}).get(architecture)
             require(isinstance(base, dict), f"{distro}/{architecture} has no upstream base")
-            require(is_https(base.get("url", "")), f"{distro}/{architecture} base URL must be HTTPS")
-            ensure_hex64(base.get("sha256", ""), f"{distro}/{architecture} base SHA-256")
+            if base.get("ociImage"):
+                require(bool(re.fullmatch(r"[A-Za-z0-9._/-]+(?::[A-Za-z0-9._-]+)?",
+                                          base["ociImage"])),
+                        f"{distro}/{architecture} OCI image reference is invalid")
+                require(bool(re.fullmatch(r"sha256:[0-9a-f]{64}", base.get("ociDigest", ""))),
+                        f"{distro}/{architecture} OCI digest is invalid")
+                require(base.get("ociPlatform") in {"linux/arm64", "linux/amd64"},
+                        f"{distro}/{architecture} OCI platform is invalid")
+            else:
+                require(is_https(base.get("url", "")),
+                        f"{distro}/{architecture} base URL must be HTTPS")
+                ensure_hex64(base.get("sha256", ""), f"{distro}/{architecture} base SHA-256")
         apt = spec["upstream"].get("apt")
         if apt:
             require(is_https(apt.get("snapshotBase", "")),
@@ -315,7 +325,8 @@ def allowed_download_hosts(config: dict, repository: str | None = None) -> tuple
              "codeload.github.com", "gitlab.alpinelinux.org"}
     for distro in config["distributions"].values():
         for base in distro["upstream"].get("base", {}).values():
-            hosts.add(url_host(base["url"]))
+            if base.get("url"):
+                hosts.add(url_host(base["url"]))
         apt = distro["upstream"].get("apt")
         if apt:
             hosts.add(url_host(apt["snapshotBase"]))

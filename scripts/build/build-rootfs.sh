@@ -13,6 +13,7 @@ VERSION=""
 RELEASE_VERSION=""
 BASE_URL=""
 BASE_SHA256=""
+BASE_FILE=""
 ROOTFS_VERSION=""
 OUTPUT=""
 WORK=""
@@ -25,6 +26,7 @@ usage: build-rootfs.sh --distro DISTRO --arch arm64|amd64 --version VERSION \
        --release-version rYYYY.MM.DD[.N] --output DIR [options]
 options:
   --base-url URL --base-sha256 HEX  override the configured upstream base
+  --base-file PATH                  use an already-materialised base tar
   --rootfs-version NAME             override the configured rootfs identity
   --work DIR --keep-work            keep the extracted staging tree
 EOF
@@ -39,6 +41,7 @@ while (($#)); do
         --release-version) RELEASE_VERSION="${2:-}"; shift 2 ;;
         --base-url) BASE_URL="${2:-}"; shift 2 ;;
         --base-sha256) BASE_SHA256="${2:-}"; shift 2 ;;
+        --base-file) BASE_FILE="${2:-}"; shift 2 ;;
         --rootfs-version) ROOTFS_VERSION="${2:-}"; shift 2 ;;
         --output) OUTPUT="${2:-}"; shift 2 ;;
         --work) WORK="${2:-}"; shift 2 ;;
@@ -58,13 +61,18 @@ config_get() {
     python3 -m scripts.rootfs_release config-get "$@"
 }
 
-if [[ -z "$BASE_URL" ]]; then BASE_URL="$(config_get "distributions.$DISTRO.upstream.base.$ARCH.url")"; fi
-if [[ -z "$BASE_SHA256" ]]; then BASE_SHA256="$(config_get "distributions.$DISTRO.upstream.base.$ARCH.sha256")"; fi
+if [[ -z "$BASE_FILE" ]]; then
+    if [[ -z "$BASE_URL" ]]; then BASE_URL="$(config_get "distributions.$DISTRO.upstream.base.$ARCH.url" --default '')"; fi
+    [[ "$BASE_URL" == https://* ]] || { echo "--base-url must be HTTPS" >&2; exit 2; }
+else
+    [[ -f "$BASE_FILE" ]] || { echo "--base-file does not exist" >&2; exit 2; }
+    BASE_FILE="$(cd "$(dirname "$BASE_FILE")" && pwd)/$(basename "$BASE_FILE")"
+fi
+if [[ -z "$BASE_SHA256" ]]; then BASE_SHA256="$(config_get "distributions.$DISTRO.upstream.base.$ARCH.sha256" --default '')"; fi
 if [[ -z "$ROOTFS_VERSION" ]]; then
     ROOTFS_VERSION="$(config_get "distributions.$DISTRO.rootfsVersionTemplate")"
     ROOTFS_VERSION="${ROOTFS_VERSION//\{arch\}/$ARCH}"
 fi
-[[ "$BASE_URL" == https://* ]] || { echo "--base-url must be HTTPS" >&2; exit 2; }
 [[ "$BASE_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo "invalid --base-sha256" >&2; exit 2; }
 [[ -n "$ROOTFS_VERSION" ]] || { echo "rootfs version is empty" >&2; exit 2; }
 
@@ -83,6 +91,7 @@ WORK="${WORK:-$ROOT/build/rootfs-build/$DISTRO-$ARCH}"
 mkdir -p "$WORK"
 WORK="$(cd "$WORK" && pwd)"
 BASE="$WORK/base.tar"
+if [[ -n "$BASE_FILE" ]]; then BASE="$BASE_FILE"; fi
 ROOTFS="$WORK/rootfs"
 TMP="$WORK/tmp"
 RUN="$WORK/run"
@@ -95,7 +104,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-if [[ ! -f "$BASE" ]] || ! echo "$BASE_SHA256  $BASE" | sha256sum -c - >/dev/null 2>&1; then
+if [[ -n "$BASE_FILE" ]]; then
+    echo "$BASE_SHA256  $BASE" | sha256sum -c -
+elif [[ ! -f "$BASE" ]] || ! echo "$BASE_SHA256  $BASE" | sha256sum -c - >/dev/null 2>&1; then
     rm -f -- "$BASE"
     echo "Downloading $BASE_URL"
     curl -fL --retry 3 --retry-delay 2 -o "$BASE.part" "$BASE_URL"
@@ -118,12 +129,13 @@ for candidate in bin/sh usr/bin/sh bin/bash usr/bin/bash; do
 done
 [[ -n "$shell" ]] || { echo "base image has no executable shell" >&2; exit 1; }
 
-# A minimal base frequently has no CA bundle. Bootstrap TLS trust from the
-# runner; APT/APK still verify repository signatures and package hashes.
-if [[ ! -s "$ROOTFS/etc/ssl/certs/ca-certificates.crt" ]]; then
-    mkdir -p "$ROOTFS/etc/ssl/certs"
-    cp /etc/ssl/certs/ca-certificates.crt "$ROOTFS/etc/ssl/certs/ca-certificates.crt"
-fi
+# A minimal Docker/OCI base may ship only a bundle, without the hashed links
+# GnuTLS expects, and it will not trust the runner's build proxy. Bootstrap the
+# complete runner CA directory for the package-manager phase. The prepare
+# script rebuilds /etc/ssl/certs from the distribution's own ca-certificates
+# package before the archive is written, so no runner-specific CA is shipped.
+mkdir -p "$ROOTFS/etc/ssl/certs"
+cp -a /etc/ssl/certs/. "$ROOTFS/etc/ssl/certs/"
 
 write_apt_sources() {
     local base="$1" security="$2" suites="$3" security_suites="$4"
@@ -219,6 +231,11 @@ PY
         apt_keyring="$(config_get "distributions.$DISTRO.upstream.apt.keyring")"
         apt_release_sha="$(config_get "distributions.$DISTRO.upstream.apt.releaseSha256" --default '')"
         apt_release_pins="$(config_get "distributions.$DISTRO.upstream.apt.releaseSha256BySuite" --json --default '{}')"
+        # Minimal Docker/OCI bases may not yet have update-ca-certificates'
+        # hashed links. Point APT's HTTPS method at the verified bundle.
+        mkdir -p "$ROOTFS/etc/apt/apt.conf.d"
+        printf 'Acquire::https::CaInfo "/etc/ssl/certs/ca-certificates.crt";\n' \
+            > "$ROOTFS/etc/apt/apt.conf.d/99nimote-ca"
         write_apt_sources "$apt_base" "$apt_security" "$apt_suites" \
             "$apt_security_suites" "$apt_components" "$apt_keyring" \
             "$apt_release_sha" "$apt_release_pins"

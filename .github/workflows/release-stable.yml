@@ -14,7 +14,7 @@ on:
       distribution:
         description: Match the publication scope of the accepted QA tag
         type: choice
-        options: [core, ubuntu, debian, kali]
+        options: [core, ubuntu, debian, alpine, kali, all]
         default: core
       verify_only:
         description: Verify promotion without creating a release or tag
@@ -44,7 +44,7 @@ jobs:
       STABLE_VERSION: ${{ inputs.stable_version }}
       QA_TAG: qa-rootfs-${{ inputs.qa_version }}
       STABLE_TAG: rootfs-${{ inputs.stable_version }}
-      DISTROS: ${{ (inputs.distribution == 'core' && 'ubuntu,debian,kali') || inputs.distribution || 'ubuntu,debian,kali' }}
+      DISTROS: ${{ (inputs.distribution == 'all' && 'ubuntu,debian,alpine,kali') || (inputs.distribution == 'core' && 'ubuntu,debian,kali') || inputs.distribution || 'ubuntu,debian,kali' }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -104,7 +104,7 @@ jobs:
             --channel stable --private-key "$RUNNER_TEMP/stable.key"
       - name: Download and verify the accepted QA artifacts
         run: |
-          case "$DISTROS" in ubuntu|debian|kali|ubuntu,debian,kali) ;; *) exit 2 ;; esac
+          case "$DISTROS" in ubuntu|debian|alpine|kali|ubuntu,debian,kali|ubuntu,debian,alpine,kali) ;; *) exit 2 ;; esac
           mkdir -p qa
           gh release download "$QA_TAG" --dir qa
           python3 -m scripts.rootfs_release --distros "$DISTROS" verify-release \
@@ -120,6 +120,9 @@ jobs:
              qa/sbom-* qa/compliance-* dist/release/
           cp qa/LICENSE qa/NOTICE qa/COMPLIANCE.md dist/release/
           cp qa/SOURCE-BUNDLE-*.tar.gz qa/source-delivery-*.json dist/release/
+          for audit in qa/alpine-license-audit.json qa/alpine-license-audit.md; do
+            [ ! -f "$audit" ] || cp "$audit" dist/release/
+          done
           cp keys/stable-ed25519-public.b64 dist/release/
           # Keep the verified QA evidence and source bytes. Only retag the copied
           # compliance summaries, recording the QA version for traceability.

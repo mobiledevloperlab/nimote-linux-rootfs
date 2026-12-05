@@ -16,6 +16,7 @@ other channel's client.
 Each release contains, for each selected distribution, both architectures:
 
 - two `.tgz` archives and a signed `manifest-<distro>.json`;
+- for Alpine, `alpine-license-audit.json` and `alpine-license-audit.md`;
 - the corresponding `SOURCE-BUNDLE-<distro>.tar.gz` and `source-delivery-<distro>.json`;
 - `SHA256SUMS`, `inventory.json`, `release-notes.md`;
 - `channel-index-qa.json` signed by the QA key for QA releases;
@@ -42,8 +43,9 @@ The release notes index the compliance result; they do not replace it.
 9. Notices, package inventory, SBOM, source manifest and compliance summary
    exist for every image.
 10. Public QA and Stable require every compliance summary `overall = pass`
-    and a verified corresponding-source bundle. Alpine binary and source archives
-    are build-only pending licence review.
+    and a verified corresponding-source bundle. Alpine also requires a reviewed
+    per-package audit (`status = pass`) and both audit assets; otherwise the
+    binary and source archives are not published.
 11. Stable promotes the exact archive bytes from an accepted QA release; it
     must not rebuild them.
 12. The release bundle is verified before publication. For QA, the signed

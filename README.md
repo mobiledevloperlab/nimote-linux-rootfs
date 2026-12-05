@@ -7,10 +7,10 @@ Actions artifacts are not releases.
 
 | Distribution | ABIs | Release status |
 | --- | --- | --- |
-| Ubuntu 24.04 LTS | `arm64`, `amd64` | Both built in past CI; intermittent ARM64 QEMU failure. No current public QA. |
-| Debian 13 | `arm64`, `amd64` | [Public QA `r2026.12.04.12`](https://github.com/mobiledevloperlab/nimote-linux-rootfs/releases/tag/qa-rootfs-r2026.12.04.12), accepted on an ARM64 device and x86_64 emulator. |
-| Alpine Linux 3.22 | `arm64`, `amd64` | Build and audit only; no public binary or source archive uploads while licence review is open. |
-| Kali rolling | `arm64`, `amd64` | AMD64 built in CI; ARM64 OpenSSH installation failed, including on a native runner. No current public QA. |
+| Ubuntu 24.04 LTS | `arm64`, `amd64` | Snapshot-pinned builds; ARM64 runs on the native ARM runner. Fresh QA is pending the current four-distribution release run. |
+| Debian 13 | `arm64`, `amd64` | [Public QA `r2026.12.04.12`](https://github.com/mobiledevloperlab/nimote-linux-rootfs/releases/tag/qa-rootfs-r2026.12.04.12), accepted on an ARM64 device and x86_64 emulator. Bases now use pinned Debian Docker rootfs commits. |
+| Alpine Linux 3.22 | `arm64`, `amd64` | Per-package licence/copyright audit is implemented and required; binaries and source bundles are published only when the audit passes. |
+| Kali rolling | `arm64`, `amd64` | Base now uses a pinned OCI image digest; ARM64 OpenSSH installation passes on the current inputs. Fresh QA is pending. |
 
 There is **no published Stable release**. The Stable public key is provisioned;
 production client pinning and end-to-end Stable promotion still need acceptance.
@@ -21,12 +21,12 @@ GitHub and must not be reused or promoted.
 ## Build and release scope
 
 - **Build only:** run `rootfs-build.yml` for one distro or the full matrix.
-  Alpine binaries and source bundles stay on the build runners; audit metadata
-  can be retained as Actions artifacts.
-- **QA:** use `create-qa-draft.yml` with `distribution=ubuntu`, `debian`, or
-  `kali` for a single distro. `core` (also the tag-trigger default) builds and
-  publishes Ubuntu, Debian and Kali together. All selected images must pass
-  compliance. Use a distinct, unused QA version for each independent release.
+  Both architectures and the corresponding-source bundle are produced for
+  every distribution. Alpine additionally requires the reviewed licence audit.
+- **QA:** use `create-qa-draft.yml` with `distribution=ubuntu`, `debian`,
+  `alpine` or `kali` for a single distro, `core` for Ubuntu/Debian/Kali, or
+  `all` for all four. All selected images must pass compliance. Use a distinct,
+  unused QA version for each independent release.
 - **Stable:** use `release-stable.yml` with the exact accepted QA scope. Start
   with verify-only; the workflow must not rebuild either archive. Publishing
   requires separate authorization. Use an unused Stable version (one tag per
@@ -34,7 +34,10 @@ GitHub and must not be reused or promoted.
 
 Each published distro has `<distro>-minimal-{arm64,amd64}.tgz`, a signed
 `manifest-<distro>.json`, per-ABI notices/SBOM/package and source records, a
-corresponding source bundle, and checksums covering the Release assets.
+corresponding source bundle, and checksums covering the Release assets. Alpine
+releases also carry the reviewed per-package licence audit JSON and Markdown.
+All ARM64 images are built on native ARM runners; QEMU is no longer used for
+release builds.
 
 ## Verify locally
 

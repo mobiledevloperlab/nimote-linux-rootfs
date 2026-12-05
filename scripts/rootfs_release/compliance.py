@@ -21,6 +21,7 @@ from .common import (
     iso_utc,
     load_json,
     require,
+    sha256_bytes,
     sha256_file,
     write_json,
 )
@@ -236,7 +237,10 @@ def _collect_evidence(archive: Path) -> dict[str, Any]:
 
 
 def generate(archive: Path, distro: str, architecture: str, release_version: str,
-             config: dict, output_dir: Path) -> dict:
+             config: dict, output_dir: Path,
+             source_manifest: Path | None = None,
+             license_audit: Path | None = None,
+             audit_materials: Path | None = None) -> dict:
     spec = config["distributions"][distro]
     evidence = _collect_evidence(Path(archive))
     files = evidence["files"]
@@ -265,6 +269,20 @@ def generate(archive: Path, distro: str, architecture: str, release_version: str
     require(packages, f"{distro} package inventory is empty")
     source_map = _parse_sources_tsv(
         files.get("usr/share/nimote/sources.tsv", b"").decode("utf-8", "replace"))
+    if source_manifest is not None:
+        # Alpine's source mapping is resolved from the pinned aports archive and
+        # distfiles mirror by the build/source job, not from a sources.tsv file.
+        # Use the verified manifest as the source-of-truth mapping while still
+        # deriving the package inventory from the archive itself.
+        manifest = load_json(source_manifest)
+        require(manifest.get("architecture") == architecture,
+                "source manifest architecture mismatch")
+        require(manifest.get("releaseVersion") == release_version,
+                "source manifest release version mismatch")
+        source_map = {}
+        for record in manifest.get("packages", []):
+            key = (record["sourcePackage"], record["sourceVersion"])
+            source_map.setdefault(key, record.get("sourceFiles", []))
 
     # Debian-family copyright files are sometimes shipped once by a sibling
     # binary package from the same source (for example openssh-client carries
@@ -305,9 +323,50 @@ def generate(archive: Path, distro: str, architecture: str, release_version: str
             for name in _license_files_for(candidate, license_files)
         })
         record["licenseTexts"] = docs
+        record["licenseEvidence"] = []
         if not source_files:
             unresolved.append(package["binaryPackage"])
         source_records.append(record)
+
+    audited_materials: dict[str, bytes] = {}
+    if license_audit is not None:
+        require(distro == "alpine", "licence audits are only supported for Alpine")
+        require(audit_materials is not None, "audit materials directory is required")
+        audit = load_json(license_audit)
+        require(audit.get("status") == "pass", "Alpine licence audit did not pass")
+        require(audit.get("distribution") == distro, "licence audit distribution mismatch")
+        image = (audit.get("images") or {}).get(architecture) or {}
+        require(image.get("archiveSha256") == sha256_file(Path(archive)),
+                "licence audit archive hash mismatch")
+        rows = {row["package"]: row for row in audit.get("packages", [])
+                if row.get("architecture") == architecture}
+        require(set(rows) == {record["binaryPackage"] for record in source_records},
+                "licence audit package set mismatch")
+        for record in source_records:
+            row = rows[record["binaryPackage"]]
+            require(row.get("status") == "approved",
+                    f"licence audit row is not approved: {record['binaryPackage']}")
+            require(row.get("declaredLicense") == record["license"],
+                    f"licence audit declaration mismatch: {record['binaryPackage']}")
+            for text in row.get("texts", []):
+                digest = text["sha256"]
+                path = Path(audit_materials) / digest
+                require(path.is_file(), f"missing audited licence material: {digest}")
+                data = path.read_bytes()
+                require(sha256_bytes(data) == digest,
+                        f"audited licence material hash mismatch: {digest}")
+                audited_materials[digest] = data
+                display = f"audit/{digest[:16]}-{posixpath.basename(text['name'])}"
+                if display not in record["licenseTexts"]:
+                    record["licenseTexts"].append(display)
+                    license_files[display] = data.decode("utf-8", "replace")
+                record["licenseEvidence"].append({
+                    "name": display, "sha256": digest, "kind": text["kind"],
+                    "source": text.get("name", ""),
+                    "spdx": text.get("spdx", []),
+                })
+            require(record["licenseTexts"],
+                    f"no audited licence text for {record['binaryPackage']}")
 
     license_texts_complete = all(record["licenseTexts"] for record in source_records)
     source_files_complete = all(
@@ -336,8 +395,14 @@ def generate(archive: Path, distro: str, architecture: str, release_version: str
         "source location and every copyright/licence file shipped in the image.",
         "A missing licence text is reported in the compliance summary rather than",
         "being treated as evidence that no notice is required.",
-        "",
     ]
+    if license_audit is not None:
+        lines += [
+            "Alpine entries with an audit/ prefix come from the reviewed licence",
+            "audit. Their SHA-256 covers the exact upstream source member or pinned",
+            "canonical SPDX text; the audit JSON records the provenance.",
+        ]
+    lines.append("")
     for record in source_records:
         lines.append(f"===== {record['binaryPackage']} {record['binaryVersion']} =====")
         lines.append(f"Source package: {record['sourcePackage']} {record['sourceVersion']}")
@@ -346,8 +411,15 @@ def generate(archive: Path, distro: str, architecture: str, release_version: str
             lines.append(f"Package licence metadata: {record['license']}")
         if not record["licenseTexts"]:
             lines.append("(No licence/copyright text was shipped under /usr/share/doc for this package.)")
+        evidence = {item["name"]: item for item in record.get("licenseEvidence", [])}
         for name in record["licenseTexts"]:
-            lines.append(f"--- {name} ---")
+            item = evidence.get(name)
+            if item:
+                lines.append(
+                    f"--- {name} ({item['kind']}: {item['source']}; "
+                    f"sha256={item['sha256']}) ---")
+            else:
+                lines.append(f"--- {name} ---")
             lines.append(license_files[name])
         lines.append("")
     notices_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -425,6 +497,7 @@ def generate(archive: Path, distro: str, architecture: str, release_version: str
         "counts": {
             "packages": len(packages),
             "licenseFiles": len(license_files),
+            "auditedLicenseMaterials": len(audited_materials),
             "packagesWithLicenseText": sum(1 for record in source_records if record["licenseTexts"]),
             "resolvedSourcePackages": sum(1 for record in source_records if record["sourceFiles"]),
         },
@@ -435,6 +508,7 @@ def generate(archive: Path, distro: str, architecture: str, release_version: str
             "sourceManifest": "complete" if source_files_complete else "index-only",
             "sourceDelivery": source_delivery,
             "licenseTexts": "complete" if license_texts_complete else "partial",
+            "licenseAudit": "pass" if license_audit is not None else "not-required",
             "overall": overall,
         },
         "blockers": blockers,
