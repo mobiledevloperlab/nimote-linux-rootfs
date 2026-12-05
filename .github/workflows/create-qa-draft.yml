@@ -15,7 +15,7 @@ on:
         required: false
         type: string
       distribution:
-        description: Publication scope; Alpine is build-only pending review
+        description: Publication scope
         type: choice
         options: [core, ubuntu, debian, alpine, kali, all]
         default: core
@@ -45,7 +45,7 @@ jobs:
       release_version: ${{ inputs.release_version || github.ref_name }}
       channel: qa
       source_commit: ${{ inputs.source_commit || github.sha }}
-      distros: ${{ (inputs.distribution == 'core' && 'ubuntu,debian,kali') || inputs.distribution || 'ubuntu,debian,kali' }}
+      distros: ${{ (inputs.distribution == 'all' && 'ubuntu,debian,alpine,kali') || (inputs.distribution == 'core' && 'ubuntu,debian,kali') || inputs.distribution || 'ubuntu,debian,kali' }}
   publish:
     needs: build
     if: github.event_name == 'push' || inputs.confirm == 'BUILD_QA'
