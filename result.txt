@@ -7,6 +7,8 @@ Nimote Linux RootFS 实际发布验收 — 2026-12-04 UTC（最终记录）
 
 - 新 QA Release：`qa-rootfs-r2026.12.04.12`，immutable prerelease，23 个 assets。
 - Debian arm64/amd64 构建、sources、compliance 均成功；两架构 `overall=pass`。
+- Post-release 运行 `47477316522` 已在 GitHub Actions 中真实下载 Debian arm64/amd64
+  两个归档并验证 SHA-256、签名 manifest、channel index 和 compliance，全部通过。
 - 客户端在 ARM64 真机上发现该 release，公网下载 Debian arm64
   `110,471,745` bytes，SHA-256 `4bdf42b0559fdc6844f06799f8c95f2849118e3ea5d93bf561a1e684d1c87fe6`
   与签名 manifest 一致，解包、bootstrap、sshd 启动、健康检查全部通过。
@@ -286,8 +288,9 @@ package() 只创建空目录。alpine-license-audit.json 中这些 origin 的 ca
    没有可用 x86_64 Android 模拟器/设备，未做 Android amd64 运行验收。
 2) 本轮真机完整公网下载成功，但没有刻意制造下载中断、断点续传和 DNS 故障恢复；
    单元测试覆盖断点/If-Range/镜像变更，设备端故障恢复仍需专项复测。
-3) 发布 workflow 的 post-publish verify 因 GitHub API 短暂选中旧 release 而失败；
-   release 本身已用新公钥、channel index、SHA256SUMS 和 GitHub asset digest 独立验证通过。
+3) 原发布 workflow 的 post-publish verify 因 GitHub API 短暂选中旧 release 而失败；
+   已由单独的 post-release 运行 47477316522 成功补验（真实下载两架构归档并核对 SHA），
+   release 本身有效。
 4) Stable 未发布、未验收；没有独立 Stable 密钥/Secret，0 对哈希。
 5) Kali ARM64 openssh-server 和 Alpine 合规仍不在本轮通过范围；Ubuntu QEMU 间歇
    内存损坏记录仍保留。
@@ -315,3 +318,34 @@ package() 只创建空目录。alpine-license-audit.json 中这些 origin 的 ca
   docs/evidence/2026-12-05/debian-qa-device/
   docs/evidence/2026-12-04/qa-key-rotation.md
   docs/evidence/2026-12-04/apk-upgrade-2071-2072.md
+
+
+12. 需要人工处理
+----------------
+以下项目无法在当前环境内自动完成，需要仓库所有者/设备所有者操作：
+
+1) Debian amd64 的 Android 运行验收
+   - 当前无 /dev/kvm、无 Android Emulator/system-images、无 x86_64 Android 设备。
+   - 需要提供可用的 x86_64 模拟器主机或设备，安装 APK 2074，运行
+     DebianInstallQaActivity，完成发现/下载/安装/SSH/PTY/重连。
+   - 现有 amd64 结果仅覆盖构建、签名、SHA、compliance 和 CI 归档复验。
+
+2) 设备端下载中断/断点续传/DNS 故障恢复
+   - 当前 PKG110 的 Wi-Fi 存在 IPv6 无路由，App 访问 api.github.com 会间歇性
+     TLS abort，Ubuntu 测试在 resolveManifestUrl 报 downloadFailed。
+   - 单元测试已覆盖断点/If-Range/镜像变更；设备端故障注入需要稳定 IPv4 网络，
+     或明确授权临时修改设备网络设置。
+   - 不建议在未授权情况下切换飞行模式/关闭 IPv6/修改全局 DNS。
+
+3) Flutter 终端 UI 自动化
+   - 已用主机 OpenSSH 对 App 的 guest sshd 完成真实登录/PTY/重连，并验证 App
+     内部 health check；没有用 UI 自动化驱动 Flutter 终端页面。
+   - 若需要 UI 级证据，需要人工操作 App 终端或提供可用的 Flutter 集成测试环境。
+
+4) Stable
+   - 本轮未发布 Stable，也没有独立 Stable 私钥/Secret。
+   - 如需要 Stable，必须先完成独立 Stable key ceremony、rootfs-production
+     Secret、verify_only=true + VERIFY_STABLE 流程和人工发布授权。
+
+5) x86_64 模拟器/设备上的 APK 安装
+   - 需要设备所有者确认安装隔离 QA 包，不使用正式包，不清理用户数据。
