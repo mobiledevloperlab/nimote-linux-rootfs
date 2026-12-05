@@ -188,8 +188,17 @@ jobs:
       - name: Create the stable draft from the QA commit
         if: ${{ !inputs.verify_only && inputs.confirm == 'PROMOTE_STABLE' }}
         run: |
+          # The Release API requires Workflows: write when target_commitish is a
+          # commit whose workflow tree differs from the default branch. The
+          # automatic GITHUB_TOKEN cannot receive that permission. Create the
+          # immutable release tag with Contents: write first, then create the
+          # draft against the existing tag without target_commitish resolution.
+          gh api --method POST "repos/${{ github.repository }}/git/refs" \
+            -f ref="refs/tags/$STABLE_TAG" \
+            -f sha="$SOURCE_COMMIT" >/dev/null
+          test "$(git ls-remote "https://github.com/${{ github.repository }}.git" \
+            "refs/tags/$STABLE_TAG" | cut -f1)" = "$SOURCE_COMMIT"
           gh release create "$STABLE_TAG" --draft \
-            --target "$SOURCE_COMMIT" \
             --title "Nimote RootFS Stable $STABLE_VERSION" \
             --notes-file dist/release/release-notes.md \
             dist/release/*
