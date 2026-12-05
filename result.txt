@@ -1,351 +1,139 @@
-Nimote Linux RootFS 实际发布验收 — 2026-12-04 UTC（最终记录）
-================================================================
+# Nimote Linux RootFS Debian Stable 首次发布阻断修复结果
 
-当前状态（2026-12-05 更新）
---------------------------
-**Debian 13 ARM64 已完成端到端 QA 真机验收。**
+执行日期：2026-12-05 UTC
 
-- 新 QA Release：`qa-rootfs-r2026.12.04.12`，immutable prerelease，23 个 assets。
-- Debian arm64/amd64 构建、sources、compliance 均成功；两架构 `overall=pass`。
-- Post-release 运行 `47477316522` 已在 GitHub Actions 中真实下载 Debian arm64/amd64
-  两个归档并验证 SHA-256、签名 manifest、channel index 和 compliance，全部通过。
-- 客户端在 ARM64 真机上发现该 release，公网下载 Debian arm64
-  `110,471,745` bytes，SHA-256 `4bdf42b0559fdc6844f06799f8c95f2849118e3ea5d93bf561a1e684d1c87fe6`
-  与签名 manifest 一致，解包、bootstrap、sshd 启动、健康检查全部通过。
-- 真实 SSH 登录、PTY、断开重连、App 重启后登录均通过；Debian 13 trixie / aarch64 /
-  OpenSSH 10.0p2 / Git 2.47.3 / `dpkg --audit` 无输出。
-- APK 2073→2074 原地升级保留 Debian environment、RootFS 版本、generation 和 PRoot 布局。
-- Debian amd64 已在 Android 11 / API 30 / x86_64 模拟器完成发现、公网下载、
-  SHA 校验、安装、SSH 登录、PTY、断开重连和 App 重启后登录；模拟器使用 TCG
-  （KVM 被容器 cgroup 禁止）。
-- 模拟器上真实完成下载中断→续传（1,489,113 → 4,700,377 → 15,810,965 →
-  110,727,387 bytes）和断网 `networkUnavailable`→恢复后续传完成。
-- Flutter 主界面终端 UI 自动化仍受阻：TCG 下出现 ANR，且 Local Linux 管理页
-  受付费 entitlement 限制（rcEntitled=false、canAccessPremium=false）。
-- 旧 QA 公钥保留为 legacy，历史 `qa-rootfs-r2026.12.02.1` 仍可验签；新旧双钥客户端 2074
-  可验证历史和新 QA。
+结论：唯一已确认的 Stable 阻断 `compliance releaseVersion mismatch` 已修复并通过 PR 合入 master。使用真实 Debian QA 资产完成本地严格验证，生产密钥 VERIFY_STABLE 全流程 success。未创建 Stable Tag、未创建 Draft、未发布 Stable、未修改历史 QA Release、未修改 NimoteCode 用户数据。正式发布等待人工授权。
 
-仍未完成：Debian amd64 的 Android x86_64 运行验收（无模拟器/设备）；设备端刻意的
-下载中断/断点续传/DNS 故障恢复未在本轮完整运行中复测；Stable 未发布/未验收。
-本轮已发布新 QA，但**没有发布 Stable，没有修改历史 qa-rootfs-r2026.12.02.1**。
+## 1. 问题定位
 
-以下 1–7 为 2026-12-04 历史记录；其中“缺少 QA 签名 Secret”的阻断已在 2026-12-05
-通过授权密钥轮换解除。
+- QA：`r2026.12.04.12`
+- Stable 候选：`r2026.12.05`
+- 原远端 master：`7167e1aa41df4c31245b07ebbeed763fb8751f71`
+- 失败运行：47498052370
+- 唯一失败步骤：`Verify the Stable candidate (signed distro manifests)`
+- 失败原因：`compliance releaseVersion mismatch`
 
+根因：Stable 晋升直接复制 QA 的 `compliance-<distro>-<arch>.json`，副本仍带 QA 版本 `r2026.12.04.12`；Stable 严格校验要求 `releaseVersion` 等于 Stable 候选 `r2026.12.05`。因此生产密钥匹配、QA/Stable Manifest 验签、ARM64/AMD64 哈希全部通过后，最终合规校验失败。
 
-1. GitHub QA 环境、Secret 与发布权限检查
-----------------------------------------
-初始只读审计（配置前）：
+## 2. 修复内容
 
-- environments: total_count=0
-- actions/secrets: total_count=0
-- immutable-releases: {"enabled": false, "enforced_by_owner": false}
-- branches/master/protection: HTTP 404（未保护）
-- rulesets: []
-- environments/rootfs-qa/secrets: HTTP 404
-- environments/rootfs-production/secrets: HTTP 404
-- actions/permissions/workflow: default_workflow_permissions=read
+PR：https://github.com/mobiledevloperlab/nimote-linux-rootfs/pull/13
+合并提交：`8e736f00b12fb1fde21d1c4bfe9c4526ba1c825a`
+合并方式：PR merge commit，未强制推送。
 
-python3 scripts/check_github_settings.py --repository mobiledevloperlab/nimote-linux-rootfs
-当时输出 4 个 BLOCKER：master 未保护、无 tag ruleset、rootfs-qa 缺失、
-rootfs-production 缺失。
+修改文件：
 
-随后使用已登录的 gh 完成可配置项：
+| 文件 | 变更 |
+|---|---|
+| `scripts/rootfs_release/promote.py` | 新增 `retag_compliance_summaries()`，只调整复制副本的版本元数据 |
+| `.github/workflows/release-stable.yml` | 晋升时对副本执行重标记；QA 校验增加 `--require-channel-index` |
+| `scripts/rootfs_release/verify.py` | 严格校验必须包含 `LICENSE`、`NOTICE`、`COMPLIANCE.md`、随包公钥，并校验收录公钥与验证公钥一致 |
+| `tests/test_release_tooling.py` | 新增版本元数据回归测试 |
 
-- PUT repos/{repo}/immutable-releases（无 body）成功：
-    {"enabled": true, "enforced_by_owner": false}
-- 创建 Environment rootfs-qa 与 rootfs-production，均启用 custom branch policy。
-- rootfs-qa deployment policies: master (branch), qa-rootfs-r* (tag)。
-- rootfs-production deployment policies: master (branch)。
-- master 分支保护：required check "Verify repository metadata"、strict=true、
-  enforce_admins=true、allow_force_pushes=false、allow_deletions=false。
-- tag ruleset 28758797 "Protect release tags"：target=tag，active，
-  refs/tags/qa-rootfs-r* 与 refs/tags/rootfs-r*，rules=deletion+update，
-  bypass_actors=[]。
-- 复核脚本现在 exit 0，blockers=[]。
+重标记规则：
 
-仍然阻断：
+- `releaseVersion` 改为 Stable 候选版本。
+- 新增 `qaReleaseVersion`，保留原已验证 QA 版本。
+- `status`、`blockers`、`archive` 哈希、counts、许可证、SBOM、源码交付和审计信息保持不变。
+- 原始 QA Release 和 QA 合规证据不修改。
+- 若源摘要不是已验证 QA 版本，函数 fail-closed。
+- 未重建 RootFS，未降低校验规则，未伪造合规结论。
 
-- environments/rootfs-qa/secrets: total_count=0
-- environments/rootfs-production/secrets: total_count=0
-- actions/secrets: total_count=0
-- 当前环境没有 ROOTFS_QA_ED25519_PRIVATE_KEY_B64，也没有找到与已提交 QA 公钥指纹
-  9eb9f82652b3e3847f7c6561999131bb061e013304ec863a4f6eb34b10d3f2de 匹配的既有私钥。
+## 3. 本地严格验证
 
-已搜索 /workspace/nimotecode、/workspace、本地 Git 历史、悬挂对象和
-/home/dev/.ssh：没有找到能派生已提交 QA 公钥的私钥。nimotecode 中只有
-android/keys/upload_certificate.pem（RSA 公开证书）、指向不存在的
-/home/ubuntu/qa-tools/nimotecode-test.jks 的 Android 上传签名配置，以及
-不匹配的 SSH 私钥。详见 docs/evidence/2026-12-04/qa-key-search.md。
-本地受保护目录 /home/dev/.nimote-keys（0700）已创建，但只有说明文件，没有密钥。
+使用 GitHub `qa-rootfs-r2026.12.04.12` 的真实 23 项 Debian QA 资产，并以一次性本地 Ed25519 密钥模拟 Stable 签名。生产私钥未在本地使用。
 
-按 SETUP.md 不得生成新 QA 密钥替代，因此没有触发 create-qa-draft，没有创建
-Debian QA Draft，也没有签名、上传或发布新 QA。Secret 值不可读回，必须由管理员用
-既有离线 QA 私钥配置。
+| 步骤 | 结果 |
+|---|---|
+| QA Release 验签、合规、源码交付、Channel Index 校验 | success（23 项） |
+| QA Manifest 验签 | success |
+| 复制 QA 原始 RootFS、证据、许可证和源码资产 | success |
+| 合规摘要版本重标记 | success |
+| Stable Manifest 签名 | success |
+| Stable 严格合规校验 | success（22 项资产） |
+| ARM64 QA → Stable SHA-256 | 一致（2/2） |
+| AMD64 QA → Stable SHA-256 | 一致（2/2） |
+| 原始 QA 合规证据、状态、blockers、源码包 | 未改变 |
 
-证据：
-  docs/evidence/2026-12-04/github-settings-and-secret-audit.md
-  docs/evidence/2026-12-04/github-settings-audit.json
-  docs/evidence/2026-12-04/github-settings-after-config.json
+SHA-256：
 
+- ARM64：`4bdf42b0559fdc6844f06799f8c95f2849118e3ea5d93bf561a1e684d1c87fe6`
+- AMD64：`2f230d99d43e1fad9e9d6cab547d474e56a0c8985b8584b1ae2b1068136688fa`
 
-2. Debian 13 真实 build-only CI
--------------------------------
-实际命令：
+本地辅助检查：
 
-  cd /workspace/nimote-linux-rootfs
-  git tag ci-rootfs-debian-r2026.12.04.7 HEAD
-  git push origin refs/tags/ci-rootfs-debian-r2026.12.04.7
+- `python3 -m scripts.rootfs_release check-repo`：通过
+- `python3 -m unittest discover -s tests -v`：18/18 通过
+- `actionlint`：通过
+- `git diff --check`：通过
+- PR 必需检查 `Verify repository metadata`：通过
+- 合并后 master 校验运行 47500917358：success
 
-运行 47355451708：
-  https://github.com/mobiledevloperlab/nimote-linux-rootfs/actions/runs/47355451708
+## 4. 生产 VERIFY_STABLE
 
-Job 结果：
-  plan                         145118630321  success
-  build debian arm64           145118743499  success
-  build debian amd64           145118743593  success
-  sources (debian)             145120641455  success
+运行链接：https://github.com/mobiledevloperlab/nimote-linux-rootfs/actions/runs/47500951872
 
-两架构 compliance 均为 overall=pass、blockers=[]：
-  arm64: 202 packages, 202 SBOM components, 202 source packages, 220 license files
-  amd64: 202 packages, 202 SBOM components, 202 source packages, 220 license files
+- 工作流：Promote a QA release to Stable
+- 分支/提交：`master` / `8e736f00b12fb1fde21d1c4bfe9c4526ba1c825a`
+- 输入：
+  - `qa_version=r2026.12.04.12`
+  - `stable_version=r2026.12.05`
+  - `distribution=debian`
+  - `verify_only=true`
+  - `confirm=VERIFY_STABLE`
+- 总结果：success
+- Job：`promote`，ID 145614622680
+- 运行时间：16 秒
 
-归档 SHA-256（来自构建 job 的 compliance 输出）：
-  arm64 9cc99e3787663def9c0fcbcf88edb8721d2a477c710a16288fe6ba3907e1aa43
-        110,466,553 bytes
-  amd64 cfafe16cd572aedce61dac3694306d29795063967763a8ac5e99d3c1eaa1cdb4
-        110,722,239 bytes
+步骤结果：
 
-这是 build-only，不是 QA Release。GitHub artifact ZIP 在本环境下载多次超时：
-arm64 一次只收到 14,417,920 / 109,039,573 bytes；amd64 一次只收到
-24,674,304 / 109,434,100 bytes；不完整 ZIP 已删除。因此没有独立重算归档 SHA-256，
-也没有把 build-only artifact 当作已发布 QA。
+| 步骤 | 结果 |
+|---|---|
+| Require the verified stable key | success |
+| Validate the QA release and immutable names | success |
+| Import the stable signing key | success |
+| Download and verify the accepted QA artifacts | success（23 项） |
+| Re-sign the exact QA archive bytes for Stable | success |
+| Compare every QA and Stable archive hash in scope | success（2/2） |
+| Verify the Stable candidate (signed distro manifests) | success（22 项） |
+| upload-artifact | success |
+| Create the stable draft from the QA commit | skipped |
+| Publish the stable release | skipped |
+| Re-download and verify the published stable bytes | skipped |
+| Remove the signing key from the runner | success |
 
-GitHub artifact：
-  rootfs-archive-debian-arm64   15853136450   109,039,573 bytes
-  rootfs-archive-debian-amd64   15851192266   109,434,100 bytes
-  rootfs-evidence-debian-arm64  15851437133     1,350,126 bytes
-  rootfs-evidence-debian-amd64  15852811236     1,350,123 bytes
-  rootfs-source-debian          15853245130   463,834,988 bytes
+关键证据：
 
-已下载并解包核验的两个 evidence artifact 保存在：
-  docs/evidence/2026-12-04/debian-build-47355451708/
+- 生产 Stable 公钥指纹：`9113a9f6b7963dc84f0118d86a5084d864b3ee5d2d0da8ffc8529ff786cf589c`，与 `config/channels.json` 一致。
+- 生产私钥派生公钥匹配该指纹。
+- QA 公钥指纹：`b899499df57778d1a24fb288c04db627f506cac8d09bbf77f65b77e0e337f015`。
+- QA Manifest 验签通过。
+- Stable Manifest 验签通过。
+- QA 资产校验：23 项。
+- Stable 候选校验：22 项，`require-compliance` 与 `require-source-bundles` 均通过。
+- ARM64 QA/Stable SHA-256：`4bdf42b0559fdc6844f06799f8c95f2849118e3ea5d93bf561a1e684d1c87fe6`，2/2 一致。
+- AMD64 QA/Stable SHA-256：`2f230d99d43e1fad9e9d6cab547d474e56a0c8985b8584b1ae2b1068136688fa`，2/2 一致。
+- 所有 compliance `overall` 检查通过。
+- 必需法律、通知、SBOM、源码交付资产检查通过。
+- 验证产物：`stable-archive-comparison`，artifact ID `15924721974`，SHA-256 digest `226c6cc844827b2f2d11d62bdd2af9ef7b4feb8a516fa5a7e0c654da86b233b1`。
 
-证据：
-  docs/evidence/2026-12-04/debian-build-47355451708.md
+## 5. 发布状态
 
+- `rootfs-r2026.12.05` Git Tag：不存在。
+- `rootfs-r2026.12.05` GitHub Release：不存在。
+- `qa-rootfs-r2026.12.04.12`：不是 Draft、仍是 prerelease、23 项资产未修改。
+- NimoteCode 用户数据：未触碰。
 
-3. 客户端定向测试
------------------
-实际命令：
+## 6. 成功标准核对
 
-  cd /workspace/nimotecode/android
-  ./gradlew --offline :app:testDebugUnitTest \
-    --tests '*RemoteRootfsSourceTest' \
-    --tests '*SshBootstrapTest' \
-    --tests '*MultiDistributionTest' \
-    --tests '*HostSshConfigurationTest' \
-    --tests '*ProotCommandBuilderTest' \
-    --tests '*LanSshTest'
+| 标准 | 状态 |
+|---|---|
+| 生产密钥匹配 | 通过 |
+| QA Manifest 验签 | 通过 |
+| Stable Manifest 验签 | 通过 |
+| ARM64、AMD64 哈希一致 | 通过（2/2） |
+| 所有 compliance 检查 | 通过 |
+| 必需法律和源码交付资产 | 通过 |
+| 整个 VERIFY_STABLE 工作流 | success |
 
-结果：exit 0；30 tests，0 failures，0 errors，1 skipped。
-HostSshConfigurationTest 因本机缺少可执行的 /usr/sbin/sshd 跳过，不计为通过。
-覆盖：下载断点/If-Range/镜像变更/回滚保护、sshd 配置、LAN SSH、多发行版、PRoot 参数。
-
-证据：
-  docs/evidence/2026-12-04/client-targeted-junit-2026-12-04.json
-  docs/evidence/2026-12-04/client-targeted-gradle-2026-12-04.log
-
-
-4. ARM64 真机 SSH（解锁/awake 后通过）
----------------------------------------
-设备：PKG110 / Android 16 / arm64-v8a。
-隔离 QA 包 com.nimote.nimotecode.prootqa，versionCode 2071，versionName 2.5.1。
-RootFS：ubuntu-base-24.04.3-arm64-20260905，generation
-4f0e6de7-57b6-4761-9074-1fe2767d1a1d。
-
-设备状态：isKeyguardShowing=false，mWakefulness=Awake。
-
-启动结果：
-  adb shell am start -n com.nimote.nimotecode.prootqa/com.nimote.nimotecode.linux.EnvironmentUpgradeQaActivity --es mode verify
-  state.json: status=running, sshPort=22100
-  runtime.log:
-    2026-12-04T15:46:25.242005Z sshd.start
-    2026-12-04T15:46:25.402918Z ssh.healthCheck
-    2026-12-04T15:46:25.918591Z running
-  进程表存在 libproot.so ... /usr/sbin/sshd -D -e -f /etc/ssh/sshd_config.nimote
-  和 sshd [listener]。
-
-真实 SSH 登录：
-  ssh ... -p 22100 root@127.0.0.1 'echo LOGIN_OK; id; uname -m; . /etc/os-release; echo $PRETTY_NAME'
-  LOGIN_OK
-  uid=0(root) gid=0(root) groups=0(root),3003(...),9997(...),20294(...),50294(...)
-  aarch64
-  Ubuntu 24.04.4 LTS
-  exit=0
-
-PTY：
-  ssh -tt ... 'tty; test -t 0 && echo STDIN_TTY; test -t 1 && echo STDOUT_TTY; stty rows 40 cols 100; stty size; printf PTY_OK
-'
-  /dev/pts/0
-  STDIN_TTY
-  STDOUT_TTY
-  40 100
-  PTY_OK
-
-断开重连：
-  SESSION_OPEN
-  --- reconnect
-  RECONNECT_OK
-  Fri Dec  4 15:48:29 UTC 2026
-
-App 进程被杀后重启：
-  adb shell am force-stop com.nimote.nimotecode.prootqa
-  adb shell am start ... EnvironmentUpgradeQaActivity --es mode verify
-  force-stop 后无 libproot/sshd；重启后 runtime.log 记录
-  15:48:57.444984Z sshd.start / 15:48:57.600586Z ssh.healthCheck /
-  15:48:58.125963Z running，新端口 22193。
-  第一次仍用旧端口 22016，得到 Connection closed；读取新 state.json 后改用 22193：
-  RESTART_LOGIN_OK
-  aarch64
-  /root
-  /root
-  exit=0
-
-短时间后台：
-  按 Home 键等待 20 秒，state 仍为 running/22193，PRoot/sshd 进程仍在：
-  BACKGROUND_OK
-  Fri Dec  4 15:49:26 UTC 2026
-
-说明：
-  - EnvironmentUpgradeQaActivity mode=verify 在 SSH 启动后执行升级 fixture 校验；
-    本环境未预置 /workspace/upgrade-venv 等 fixture，报告显示 bootstrapFailed。
-    这是 QA Activity 的 fixture 前置条件，不是 SSH 启动失败；SSH 启动和健康检查
-    在此之前已完成。
-  - 真实登录使用主机 OpenSSH 客户端连接 App 的 guest sshd；App 内部
-    SshBootstrap.healthCommand 也返回 NIMOTE_LINUX_OK。没有通过 UI 自动化
-    驱动 Flutter 终端页面；不把 host SSH 结果冒充 UI 终端验收。
-  - 此前失败时设备锁屏/离线；解锁/awake 后同一 APK、同一 rootfs、同一配置成功，
-    因此根因指向设备/App 生命周期，而不是 host key、sshd 配置或监听地址。
-
-证据：
-  docs/evidence/2026-12-04/arm64-ssh-success.md
-  docs/evidence/2026-12-04/arm64-ssh/
-
-5. 其他发行版单独记录
----------------------
-Ubuntu ARM64 QEMU 内存损坏：
-  - 运行 47336295738 / job 145052500003
-  - double free or corruption (out)
-  - Aborted (core dumped)
-  - build-rootfs exited 134
-  - 同 commit 较早运行 47334036536 的 Ubuntu ARM64 通过，属间歇性问题
-  - docs/evidence/2026-12-04/ubuntu-arm64-qemu-memory-corruption.md
-  - docs/evidence/2026-12-04/ubuntu-arm64-qemu-job-145052500003.log
-
-Kali ARM64 OpenSSH 安装失败：
-  - QEMU job 145052499899：postinst exit status 134
-  - 原生 ARM64 job 145056563447：postinst exit status 1
-  - 均为 openssh-server 1:10.6p2-1
-  - Kali amd64 通过
-  - docs/evidence/2026-12-04/kali-arm64-openssh-install.md
-  - docs/evidence/2026-12-04/kali-arm64-qemu-job-145052499899.log
-  - docs/evidence/2026-12-04/kali-arm64-native-job-145056563447.log
-
-
-6. Alpine 合规审计续查
-----------------------
-固定 aports v3.22.8 中：
-  main/alpine-baselayout/APKBUILD  license="GPL-2.0-only"
-  main/alpine-keys/APKBUILD        license="MIT"
-  main/alpine-base/APKBUILD        license="MIT"
-
-这三个目录没有命名为 LICENSE/COPYING/NOTICE 的许可证正文；alpine-base 是元包，
-package() 只创建空目录。alpine-license-audit.json 中这些 origin 的 candidates: []
-是固定上游输入的真实结果，不是下载或解析遗漏。ca-certificates 的 MPL-2.0 AND MIT
-覆盖仍需人工复核。
-
-两架构仍为 review；未公开分发 Alpine RootFS/源码，未提升任何状态。
-
-证据：
-  docs/evidence/2026-12-04/alpine-audit-continuation.md
-
-
-7. Release 状态
-----------------
-当前 QA：
-  qa-rootfs-r2026.12.04.12
-  public / prerelease / immutable=true
-  23 个 assets
-  manifest 由新 QA 公钥签名，legacy 公钥验证失败符合轮换预期
-
-历史 QA（未修改）：
-  qa-rootfs-r2026.12.02.1
-  public / prerelease
-  21 个 assets
-  tag 对象 f796e048b20171b1be87e8692ef52130c01615f3
-  由 legacy QA 公钥验签
-
-没有 Stable。
-没有修改历史 Release/tag，没有清理用户数据。
-
-8. 剩余阻断项
--------------
-1) Debian amd64 已在 x86_64 API 30 模拟器完成安装、SSH、PTY、重连和重启；
-   但 Flutter 主界面终端 UI 自动化仍未完成（付费 entitlement + TCG ANR）。
-2) 下载中断/续传和断网恢复已在模拟器实测通过；ARM64 真机的故障注入仍未单独复测，
-   但共享同一 RemoteRootfsSource 逻辑。
-3) 原发布 workflow 的 post-publish verify 因 GitHub API 短暂选中旧 release 而失败；
-   已由单独的 post-release 运行 47477316522 成功补验（真实下载两架构归档并核对 SHA），
-   release 本身有效。
-4) Stable 未发布、未验收；没有独立 Stable 密钥/Secret，0 对哈希。
-5) Kali ARM64 openssh-server 和 Alpine 合规仍不在本轮通过范围；Ubuntu QEMU 间歇
-   内存损坏记录仍保留。
-
-9. 后续
---------
-- Flutter 主界面终端 UI：提供已登录且具备 Local Linux entitlement 的测试账号，
-  或授权测试 entitlement 构建；建议提供 KVM 可用的模拟器主机，避免 TCG ANR。
-- Stable：继续禁止发布；需独立 Stable key/Secret、`verify_only=true` 和
-  `VERIFY_STABLE` 流程。
-
-10. 验收边界
-------------
-- 没有模拟真机验收；Debian 结果是真实 PKG110 ARM64 设备。
-- 没有发布 Stable。
-- 没有修改历史 QA Release。
-- 没有清理或覆盖用户数据。
-- arm64 真机与 x86_64 模拟器结果分别记录，未互相冒充；amd64 已实际运行。
-
-11. Debian QA 证据
-------------------
-  docs/evidence/2026-12-05/debian-qa-device-acceptance.md
-  docs/evidence/2026-12-05/debian-qa-device/
-  docs/evidence/2026-12-04/qa-key-rotation.md
-  docs/evidence/2026-12-04/apk-upgrade-2071-2072.md
-
-
-12. 需要人工处理
-----------------
-1) Flutter 主界面终端 UI 自动化
-   - 当前 QA 包可以显示 Local Linux 页面和 Debian 已安装/Stopped，但点击 Debian
-     进入终端受付费 entitlement 限制：
-     rcEntitled=false、canAccessPremium=false、requiresOnlineVerification=true。
-   - 需要已登录且具备 Local Linux entitlement 的测试账号，或明确授权的测试
-     entitlement 构建。
-   - 当前模拟器无 KVM（容器设备 cgroup 禁止 /dev/kvm），TCG 下 Flutter 主界面
-     出现 ANR；建议提供 KVM 可用主机做 UI 自动化。
-
-2) Stable
-   - 本轮未发布 Stable，也没有独立 Stable 私钥/Secret。
-   - 如需要 Stable，必须先完成独立 Stable key ceremony、rootfs-production
-     Secret、verify_only=true + VERIFY_STABLE 流程和人工发布授权。
-
-3) 其他
-   - ARM64 真机上的刻意断点续传/DNS 故障注入仍需单独复测（amd64 模拟器已通过）。
-   - 正式包/正式 APK 签名仍使用独立的 Android release keystore，不在本轮 QA 包范围。
-
-13. Debian amd64 / 故障恢复证据
---------------------------------
-  docs/evidence/2026-12-05/debian-amd64-emulator-acceptance.md
-  docs/evidence/2026-12-05/debian-amd64-emulator/
+最终结论：发布前阻断已解除，Debian Stable 具备进入正式发布授权阶段的条件。尚未执行 `PROMOTE_STABLE`，等待人工授权。
