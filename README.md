@@ -7,11 +7,12 @@ Actions artifacts are not releases.
 
 | Distribution | ABIs | Release status |
 | --- | --- | --- |
-| Ubuntu 24.04 LTS | `arm64`, `amd64` | [Stable `r2026.12.11`](https://github.com/mobiledevloperlab/nimote-linux-rootfs/releases/tag/rootfs-r2026.12.11); snapshot-pinned, with ARM64 built on a native runner. |
-| Debian 13 | `arm64`, `amd64` | [Stable `r2026.12.07`](https://github.com/mobiledevloperlab/nimote-linux-rootfs/releases/tag/rootfs-r2026.12.07); accepted on an ARM64 device and x86_64 emulator. |
-| Alpine Linux 3.22 | `arm64`, `amd64` | [Stable `r2026.12.08`](https://github.com/mobiledevloperlab/nimote-linux-rootfs/releases/tag/rootfs-r2026.12.08); includes the required per-package licence/copyright audit. |
-| Kali rolling | `arm64`, `amd64` | [Stable `r2026.12.09`](https://github.com/mobiledevloperlab/nimote-linux-rootfs/releases/tag/rootfs-r2026.12.09); built from a pinned OCI image digest. |
+| Ubuntu 24.04 LTS | `arm64`, `amd64` | [Combined Stable `r2026.12.12`](https://github.com/mobiledevloperlab/nimote-linux-rootfs/releases/tag/rootfs-r2026.12.12); snapshot-pinned, with ARM64 built on a native runner. |
+| Debian 13 | `arm64`, `amd64` | [Combined Stable `r2026.12.12`](https://github.com/mobiledevloperlab/nimote-linux-rootfs/releases/tag/rootfs-r2026.12.12); accepted on an ARM64 device and x86_64 emulator. |
+| Alpine Linux 3.22 | `arm64`, `amd64` | [Combined Stable `r2026.12.12`](https://github.com/mobiledevloperlab/nimote-linux-rootfs/releases/tag/rootfs-r2026.12.12); includes the required per-package licence/copyright audit. |
+| Kali rolling | `arm64`, `amd64` | [Combined Stable `r2026.12.12`](https://github.com/mobiledevloperlab/nimote-linux-rootfs/releases/tag/rootfs-r2026.12.12); built from a pinned OCI image digest. |
 
+The latest Stable release contains all four distributions and both supported ABIs.
 Stable releases are signed with the public key in
 [`keys/stable-ed25519-public.b64`](keys/stable-ed25519-public.b64). The historical
 `qa-rootfs-r2026.12.02.1` tag, signed manifests, inventory and legacy QA key are
