@@ -1,4 +1,0 @@
-RESTART_LOGIN_OK
-ACCEPTANCE_MARKER
-aarch64
-restart_rc=0

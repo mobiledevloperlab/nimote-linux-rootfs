@@ -1,6 +1,0 @@
---- first session
-AMD64_SESSION_OPEN
---- reconnect
-AMD64_RECONNECT_OK
-Sat Dec  5 05:28:35 UTC 2026
-exit=0

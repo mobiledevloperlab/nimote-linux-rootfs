@@ -1,6 +1,0 @@
-port=22654
-DEBIAN_RESTART_LOGIN_OK
-aarch64
-Debian GNU/Linux 13 (trixie)
-/root
-exit=0

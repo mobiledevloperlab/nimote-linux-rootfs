@@ -1,9 +1,0 @@
-== state while backgrounded
-{"schemaVersion":1,"distroId":"default","distro":"ubuntu","distroVersion":"24.04","architecture":"arm64","rootfsVersion":"ubuntu-base-24.04.3-arm64-20260905","layoutVersion":1,"l2sLayout":"central-l2s-v1","runtimeCompatibility":1,"generation":"4f0e6de7-57b6-4761-9074-1fe2767d1a1d","installedAt":"4f0e6de7-57b6-4761-9074-1fe2767d1a1d","createdAt":"2026-12-04T13:53:16.703796Z","lastSuccessfulStartVersion":"2.5.1","sshPort":22193,"status":"running"}
- 7105  1486 u0_a294      com.nimote.nimotecode.prootqa com.nimote.nimotecode.prootqa
- 7239  7105 u0_a294      libproot.so                 libproot.so --kill-on-exit --link2symlink -0 -r /data/data/com.nimote.nimotecode.prootqa/files/local_linux/default/rootfs -b /dev -b /proc -b /data/data/com.nimote.nimotecode.prootqa/files/local_linux/default/search-tools/15.2.0:/opt/nimote-search -w /root /usr/bin/env -i HOME=/root USER=root LOGNAME=root SHELL=/bin/bash TERM=xterm-256color LANG=C.UTF-8 LC_ALL=C.UTF-8 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin /usr/sbin/sshd -D -e -f /etc/ssh/sshd_config.nimote
- 7243  7239 u0_a294      sshd_config.nimote [listener] 0 of 10-100 startups sshd_config.nimote [listener] 0 of 10-100 startups
-== SSH while backgrounded
-BACKGROUND_OK
-Fri Dec  4 15:49:26 UTC 2026
-exit=0

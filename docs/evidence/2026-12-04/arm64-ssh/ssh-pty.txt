@@ -1,7 +1,0 @@
-/dev/pts/0
-STDIN_TTY
-STDOUT_TTY
-40 100
-PTY_OK
-Connection to 127.0.0.1 closed.
-exit=0

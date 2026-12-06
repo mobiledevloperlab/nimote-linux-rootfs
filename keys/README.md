@@ -57,9 +57,8 @@ of a successful Stable promotion or a production client build.
 ## Private key storage (outside Git)
 
 `keys/` is public-key-only. Keep private keys outside any checkout, with
-mode `0600` in a protected directory. The owner authorised the
-[QA rotation](../docs/evidence/2026-12-04/qa-key-rotation.md) on 2026-12-04
-because the previous private key was unavailable.
+mode `0600` in a protected directory. The owner authorised the QA key rotation
+on 2026-12-04 because the previous private key was unavailable.
 
 The old public key remains committed as `keys/qa-ed25519-public-legacy.b64`
 so historical releases still verify. Do not delete it until no supported client

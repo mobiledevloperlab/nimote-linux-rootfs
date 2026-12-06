@@ -1,2 +1,0 @@
-upgrade-marker-2072
-Ubuntu 24.04.4 LTS
