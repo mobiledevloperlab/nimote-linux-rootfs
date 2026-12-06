@@ -1,6 +1,6 @@
 # RootFS 实际发布验收 — 2026-12-04 UTC
 
-这是历史记录；当前状态见 [README](../README.md)。
+这是历史记录；当时的 blocker 不代表当前状态。当前 Stable 下载和矩阵见 [README](../README.md)，实际设备验收见 [设备清单与证据](ARM64-ACCEPTANCE.md)。
 
 **当时未就绪。** 实现和验收改动已推送到 `master`。已通过 GitHub SSH 认证并由新 `ci-rootfs-*` tag 触发真实 Actions；未授权的 GitHub REST 操作未绕过。未创建新 QA 或 Stable，也未修改历史 `qa-rootfs-r2026.12.02.1` 或 NimoteCode。
 
@@ -58,7 +58,7 @@
 
 ### 3. 客户端定向测试
 
-`cd android && ./gradlew --offline :app:testDebugUnitTest` 定向运行 6 个 Linux 测试套件：30 tests，0 failures，0 errors，1 skipped（`HostSshConfigurationTest` 因本机缺少可执行的 `/usr/sbin/sshd` 跳过）。覆盖下载断点/If-Range/镜像变更/回滚保护、sshd 配置、LAN SSH、多发行版和 PRoot 参数。见 [JUnit 摘要](evidence/2026-12-04/client-targeted-junit-2026-12-04.json) 与 [Gradle 日志](evidence/2026-12-04/client-targeted-gradle-2026-12-04.log)。
+`cd android && ./gradlew --offline :app:testDebugUnitTest` 定向运行 6 个 Linux 测试套件：30 tests，0 failures，0 errors，1 skipped（`HostSshConfigurationTest` 因本机缺少可执行的 `/usr/sbin/sshd` 跳过）。覆盖下载断点/If-Range/镜像变更/回滚保护、sshd 配置、LAN SSH、多发行版和 PRoot 参数。见 [JUnit 摘要](evidence/2026-12-04/client-targeted-junit-2026-12-04.json)。
 
 ### 4. ARM64 真机 SSH
 

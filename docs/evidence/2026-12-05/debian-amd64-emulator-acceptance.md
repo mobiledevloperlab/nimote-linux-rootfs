@@ -12,6 +12,8 @@ APK SHA-256：`73068bbbc4021cb2afe8c688b3520b82f3b2cab3e5ce83f10a4a1fac5781d72e`
 
 ## 结论
 
+这是历史 QA 结果，不代表当前 Stable 客户端通过。当前状态见 [设备验收矩阵](../../../README.md#nimotecode-compatibility)。
+
 **Debian amd64 安装/启动/SSH/PTY/断开重连/App 重启登录已在 x86_64 模拟器通过。**
 同时完成了真实下载中断→续传、断网失败→恢复的测试。
 
@@ -183,4 +185,4 @@ Flutter 主界面终端页面的 UI 自动化。
 
 [debian-amd64-emulator/](debian-amd64-emulator/)：
 `device.txt`、`release-index.json`、`config.json`、`state*.json`、`install-report.txt`、
-`ssh-login.txt`、`ssh-pty.txt`、`ssh-reconnect.txt`、`ssh-restart.txt`、`debian.log`。
+`ssh-login.txt`、`ssh-pty.txt`、`ssh-reconnect.txt`、`ssh-restart.txt`。

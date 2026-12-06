@@ -1,0 +1,37 @@
+Follow-up: same API 30 TCG AVD in read-only mode, no snapshot loaded or saved.
+Android 11 kernel 5.4.86, SELinux Enforcing. KVM device open returned EPERM.
+APK 2099, instrumented x86_64 libproot.so SHA-256:
+d31afea91ac739e0873f37448e4f5939a97d7bf913a186399f7eb10fbf3bfee9
+
+Run with adb run-as on the existing isolated Alpine test tree, using the
+APK's launcher and loader, --kill-on-exit --link2symlink -0, /dev and /proc
+binds, /usr/bin/env -i, and the existing PROOT_NO_SECCOMP=1 setting.
+The run-as shell reports Seccomp: 0; this is not the normal app context.
+No Android policy was changed. PIDs and NUL bytes removed from excerpts.
+
+/forks under PRoot:
+clone_sigchld: errno=0
+vfork_syscall: errno=0
+clone3_sigchld: errno=0
+fork (libc): errno=0
+DONE
+exit=0
+
+/bin/true directly under PRoot: exit=0
+/bin/sh -c 'echo BUILTIN_OK': BUILTIN_OK, exit=0
+/bin/sh -c ':; /bin/true; r=$?; echo child_rc=$r; exit $r': child_rc=0, exit=0
+
+Earlier in-app log and diagnostic excerpts on the same API level:
+  configuring
+  proot.start
+  proot.exit:2
+  proot.diag._FORKFAIL_ENOSYS.len68
+  error:bootstrapFailed at prepareGuestTempDirectories
+  clone_sigchld: errno=0
+  vfork_syscall: errno=0
+  clone3_sigchld: errno=38 (Function not implemented)
+  fork (libc): errno=0
+  /bin/sh -c 'echo SHELL_OK; /forks; echo SHELL_RC=$?': bootstrapFailed
+
+This differential is not an end-to-end runtime pass or a determination of
+which syscall fails in the shell.

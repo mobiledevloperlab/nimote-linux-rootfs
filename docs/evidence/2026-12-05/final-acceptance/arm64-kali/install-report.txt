@@ -1,0 +1,20 @@
+PASS kali install/start/tools/package-manager
+{phase=running, installed=true, sshPort=22067, storageBytes=0, compressedRootfsBytes=0, downloadedBytes=0, totalBytes=0, errorCode=null, compatibilityDecision=startExisting, rebuildRequired=false, distributionId=kali, distroId=kali, distributionName=Kali Linux, distributionVersion=rolling, packageManager=apt, verification=experimental, logo=kali, supported=true, offered=true, installedArchitectureSupported=true, features={editor=builtin, terminal=builtin, git=builtin, aiAgent=package, python=package, node=package, rust=package, lsp=package, debug=package, tasks=builtin, note=Rolling release; pin package upgrades when reproducibility matters.}, defaultShell=/bin/bash, sshImplementation=openssh, initScript=kali-bootstrap-v1, compression=gzip, availableArchitectures=[amd64, arm64], minAppVersionCode=0, bundledDistributionVersion=null, availableRootfsVersion=null, requiredBytes=0, installSource=download, canCancel=false, appVersion=2.5.1, prootRuntimeVersion=null, installedVersion=null, installedRootfsVersion=null, installedArchitecture=arm64, toolsBusy=false, toolsSupported=false, toolsReason=ubuntuOnlyPresets, sharedLocalDirectory=false, active=false, activeDistribution=ubuntu, externalRootfs=true}
+PRETTY_NAME="Kali GNU/Linux Rolling"
+NAME="Kali GNU/Linux"
+VERSION_ID="2026.3"
+VERSION="2026.3"
+VERSION_CODENAME=kali-rolling
+ID=kali
+ID_LIKE=debian
+HOME_URL="https://www.kali.org/"
+SUPPORT_URL="https://forums.kali.org/"
+BUG_REPORT_URL="https://bugs.kali.org/"
+ANSI_COLOR="1;31"
+ARCH=aarch64
+SHELL=/bin/bash
+git version 2.53.0
+OpenSSH_10.6p2 Debian-1, OpenSSL 3.6.5 29 Sep 2026
+OpenSSH_10.6p2 Debian-1, OpenSSL 3.6.5 29 Sep 2026
+apt 3.3.6 (arm64)
+CLIENT_ACCEPTANCE_OK\n

@@ -60,10 +60,10 @@ git push origin qa-rootfs-r2026.12.03.1
 
 Run **QA RootFS prerelease** with:
 
-- `release_version`: e.g. `r2026.12.03.1`
-- `source_commit`: the reviewed commit
-- `distribution`: `ubuntu`, `debian`, `kali`, or `core` (all three)
-- `min_app_version_code`: normally `70`
+- `release_version`: an unused QA version (`rYYYY.MM.DD.N`)
+- `source_commit`: the reviewed commit (defaults to the workflow ref)
+- `distribution`: `ubuntu`, `debian`, `alpine`, `kali`, `core` (Ubuntu/Debian/Kali), or `all`
+- `min_app_version_code`: the minimum compatible NimoteCode APK versionCode for these images
 - `confirm`: `BUILD_QA`
 
 The workflow refuses an existing release or a tag that points at another commit.
@@ -93,8 +93,10 @@ accepted QA prerelease.
    the client discovery path.
 
 If the QA release is missing an index, has `review` compliance or has incomplete
-source evidence, no Stable draft is created. Review the independent device and
-hash-comparison evidence before authorizing public Stable publication.
+source evidence, no Stable draft is created. Review the [device acceptance evidence](ARM64-ACCEPTANCE.md)
+for the exact scope and the `stable-archive-comparison` artifact before authorizing
+publication. Expect identical QA and Stable hashes for 2 archive pairs per distro
+(8 for `all`). Do not reuse a prior QA pass as evidence for a newer APK or tag.
 
 ## 5. What each job verifies
 
@@ -136,7 +138,7 @@ are explicit allowlists and must not be widened without compliance review.
 ## 7. Local dry checks before dispatch
 
 ```sh
-python3 -m pip install cryptography
+python3 -m pip install cryptography PyYAML
 bash scripts/verify-local.sh
 python3 -m scripts.rootfs_release build-plan --channel qa --version r2026.12.03.1
 ```
