@@ -1,4 +1,0 @@
-    versionCode=2072 minSdk=24 targetSdk=36
-    versionName=2.5.1
-    lastUpdateTime=2026-12-05 00:22:56
-      firstInstallTime=2026-12-04 21:41:57

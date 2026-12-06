@@ -1,6 +1,0 @@
---- first session
-SESSION_OPEN
---- reconnect
-RECONNECT_OK
-Fri Dec  4 15:48:29 UTC 2026
-exit=0

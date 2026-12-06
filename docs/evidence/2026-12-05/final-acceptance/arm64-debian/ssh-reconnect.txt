@@ -1,3 +1,0 @@
-RECONNECT_OK
-ACCEPTANCE_MARKER
-reconnect_rc=0

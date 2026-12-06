@@ -554,23 +554,40 @@ class UpstreamPinTests(unittest.TestCase):
             self.assertRegex(kali["ociDigest"], r"^sha256:[0-9a-f]{64}$")
             self.assertEqual(kali["ociPlatform"], f"linux/{architecture}")
 
-    def test_alpine_review_covers_every_audited_origin(self) -> None:
-        audit = load_json(ROOT / "docs/evidence/2026-12-04/alpine-license-audit.json")
+    def test_alpine_review_uses_pinned_license_texts(self) -> None:
         review = load_json(ROOT / "config/alpine-license-review.json")
         self.assertEqual(review["distribution"], "alpine")
         self.assertEqual(review["aportsTag"], "v3.22.8")
-        self.assertEqual(set(review["origins"]), set(audit["origins"]))
-        declarations = {}
-        for row in audit["packages"]:
-            declarations.setdefault(row["origin"], set()).add(row["apkLicenseMetadata"])
-        for origin, entry in review["origins"].items():
-            self.assertEqual(entry["status"], "approved", origin)
-            self.assertEqual(set(entry["declaredLicenses"]), declarations[origin])
-            self.assertTrue(entry["notes"])
+        self.assertTrue(review["origins"])
+
         sources = load_json(ROOT / "licenses" / "SOURCES.json")
+        source_by_license = {item["license"]: item for item in sources["texts"]}
         for item in sources["texts"]:
             path = ROOT / "licenses" / "spdx" / f"{item['license']}.txt"
             self.assertEqual(sha256_file(path), item["sha256"])
+            self.assertEqual(path.stat().st_size, item["size"])
+
+        for origin, entry in review["origins"].items():
+            self.assertEqual(entry["status"], "approved", origin)
+            self.assertTrue(entry["declaredLicenses"], origin)
+            self.assertTrue(entry["notes"], origin)
+            self.assertTrue(
+                entry["canonicalTexts"] or entry["sourceTexts"],
+                f"{origin}: no licence material",
+            )
+            for text in entry["canonicalTexts"]:
+                self.assertIn(text["license"], source_by_license, origin)
+                path = ROOT / text["path"]
+                self.assertTrue(path.is_file(), f"{origin}: {path}")
+                self.assertEqual(
+                    sha256_file(path),
+                    source_by_license[text["license"]]["sha256"],
+                    origin,
+                )
+            for text in entry["sourceTexts"]:
+                self.assertTrue(text["artifact"], origin)
+                self.assertTrue(text["member"], origin)
+                self.assertRegex(text["sha256"], r"^[0-9a-f]{64}$")
 
 
 if __name__ == "__main__":

@@ -1,9 +1,0 @@
-LOGIN_OK
-0
-aarch64
-VERSION_ID=3.22.8
-PRETTY_NAME="Alpine Linux v3.22"
-git version 2.49.1
-OpenSSH_10.0p2, OpenSSL 3.5.9 29 Sep 2026
-apk-tools 2.14.13, compiled for aarch64.
-login_rc=0

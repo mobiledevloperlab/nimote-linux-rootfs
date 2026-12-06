@@ -55,16 +55,16 @@ workflow must fail rather than publish `review` evidence.
 
 ## Current matrix
 
-| Distribution | QA release today | New pipeline capability | Stable gate |
-| --- | --- | --- | --- |
-| Ubuntu 24.04 | legacy QA has per-ABI notices and an Ubuntu source manifest | notices/SBOM/source manifest generated from the exact image | needs a fresh build with complete evidence |
-| Debian 13 | `qa-rootfs-r2026.12.04.12` has per-ABI evidence, both `overall: pass`, and a corresponding-source bundle | notices/SBOM/source manifest generated from dpkg plus deb-src URLs | eligible for verify-only promotion; Stable has not been accepted |
-| Alpine 3.22 | no aggregate notice or source bundle in the legacy QA release | notices/SBOM from the APK installed DB; source mapping from the SHA-256-pinned `v3.22.8` aports archive; per-package review with upstream notice bytes and pinned canonical SPDX texts; audit JSON/Markdown published as release assets | audited `pass` is required; unreviewed origins or missing text/hash fail closed |
-| Kali rolling | no release-specific aggregate notice/source bundle in the legacy QA release | notices/SBOM/source manifest generated from the SHA-256-pinned `kali-rolling` InRelease plus its deb-src index | needs a fresh build and source bundle |
+Stable [`r2026.12.12`](https://github.com/mobiledevloperlab/nimote-linux-rootfs/releases/tag/rootfs-r2026.12.12) contains all eight archives promoted from the verified combined QA candidate without rebuilding archive bytes.
 
-The historical `qa-rootfs-r2026.12.02.1` candidate was a prerelease and is
-no longer listed by the public Release API. Its metadata is retained, but
-it must not be promoted or re-signed as Stable.
+| Distribution | Generated compliance material | Stable status |
+| --- | --- | --- |
+| Ubuntu 24.04 | notices, package inventory, SBOM, source manifest and corresponding-source bundle | published |
+| Debian 13 | notices, package inventory, SBOM, source manifest and corresponding-source bundle | published |
+| Alpine 3.22 | the common material plus the fail-closed per-package licence audit based on pinned aports and SPDX texts | published |
+| Kali rolling | notices, package inventory, SBOM, source manifest and corresponding-source bundle | published |
+
+The historical `qa-rootfs-r2026.12.02.1` candidate must not be promoted or re-signed as Stable. Generated compliance evidence intended for users is retained with immutable release assets rather than as local evidence dumps in this repository.
 
 ## Legal distinction
 
@@ -72,19 +72,12 @@ Repository-authored code and documentation are Apache-2.0. Distribution images
 and packages remain subject to their upstream licences. Apache-2.0 does not
 replace GPL/LGPL/MPL obligations for the binaries inside the rootfs.
 
-## Remaining blockers before stable
+## Ongoing release requirements
 
-- Verify each generated notice against the exact release archives, not a
-  nominal package list.
-- Keep the Alpine per-package review current when the pinned aports tag or
-  installed package versions change; the audit intentionally fails closed.
-- Require a verified corresponding-source bundle and licence review for each
-  selected distro, not for unrelated distributions. Alpine releases must carry
-  `alpine-license-audit.json` and `.md`.
-- Attach device acceptance evidence for the selected scope. Host/QEMU results are not a
-  substitute and must not be recorded as device acceptance.
-- Record the Ubuntu base version versus observed `/etc/os-release` version in
-  the release notes for each release that has this difference.
+- Verify every generated notice against the exact release archives, not a nominal package list.
+- Keep the Alpine per-package review current when the pinned aports tag or installed package versions change; the audit intentionally fails closed.
+- Require a verified corresponding-source bundle and licence review for each selected distribution. Alpine releases must carry `alpine-license-audit.json` and `.md`.
+- Keep archive verification separate from device acceptance. Host/QEMU results must not be recorded as physical-device acceptance.
+- Record the Ubuntu base version versus observed `/etc/os-release` version in release notes whenever they differ.
 
-Do not edit `compliance-*.json` to `pass` by hand. Rebuild or add the missing
-verified evidence.
+Do not edit `compliance-*.json` to `pass` by hand. Rebuild or add the missing verified evidence.

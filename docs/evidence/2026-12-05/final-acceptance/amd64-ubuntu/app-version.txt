@@ -1,2 +1,0 @@
-    versionCode=2101 minSdk=24 targetSdk=36
-    versionName=2.5.1

@@ -1,9 +1,0 @@
-DEBIAN_LOGIN_OK
-uid=0(root) gid=0(root) groups=0(root),3003(android_gid_3003),9997(android_gid_9997),20297(android_gid_20297),50297(android_gid_50297)
-aarch64
-Debian GNU/Linux 13 (trixie)
-arm64
-git version 2.47.3
-OpenSSH_10.0p2 Debian-7+deb13u4, OpenSSL 3.5.9 29 Sep 2026
-DPKG_AUDIT_DONE
-exit=0

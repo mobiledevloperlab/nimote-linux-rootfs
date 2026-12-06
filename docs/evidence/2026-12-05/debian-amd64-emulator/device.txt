@@ -1,9 +1,0 @@
-Android SDK built for x86_64
-11
-30
-x86_64
-1
-    versionCode=2075 minSdk=24 targetSdk=36
-    versionName=2.5.1
-    firstInstallTime=2026-12-05 12:37:34
-    lastUpdateTime=2026-12-05 12:37:34
