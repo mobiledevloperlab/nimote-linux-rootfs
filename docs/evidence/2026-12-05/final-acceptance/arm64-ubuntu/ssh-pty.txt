@@ -1,0 +1,8 @@
+lastlog_openseek: Couldn't stat /var/log/lastlog: No such file or directory
+lastlog_openseek: Couldn't stat /var/log/lastlog: No such file or directory
+PTY_OK
+STDIN_TTY
+STDOUT_TTY
+40 100
+Connection to 127.0.0.1 closed.
+pty_rc=0

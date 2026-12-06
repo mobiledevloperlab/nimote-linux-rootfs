@@ -18,13 +18,20 @@ LOCAL_LINUX_ROOTFS_PUBLIC_KEY=<pinned raw Ed25519 public key>
 `LOCAL_LINUX_ROOTFS_MANIFEST_URL` remain supported as explicit overrides, but
 the normal path is repository + channel.
 
-`RemoteRootfsSource.kt` calls:
+Release discovery in `RemoteRootfsSource.kt` and `GitHubReleaseIndex.kt` uses:
 
 ```text
+GET https://api.github.com/repos/<owner>/<repo>/releases/latest
 GET https://api.github.com/repos/<owner>/<repo>/releases?per_page=20
 ```
 
-`GitHubReleaseIndex.kt` selects the newest release that:
+The combined Stable release contains all four distros, so the first endpoint
+is sufficient today. The client closeout change (pending client merge) tries
+`/releases/latest` only for Stable, then uses at most one list page if there is
+no matching release in that response (including HTTP 404). QA only uses the list.
+A transport failure, invalid signature or manifest rollback does not select an
+older release via this fallback. On the list path the client selects the newest
+matching release that:
 
 - is not a draft;
 - is a prerelease for `qa`, or a non-prerelease for `stable`;
@@ -37,9 +44,10 @@ It then fetches the flat asset:
 https://github.com/<owner>/<repo>/releases/download/<tag>/manifest-<distro>.json
 ```
 
-The selection is cached per distribution for 10 minutes. Only the first 20
-GitHub Release entries are queried; an infrequently released distro can fall
-out of this window as other distros publish. The archive URLs in
+The selection is cached per repository, channel and distribution for 10 minutes.
+The list is limited to 20 entries and a 512 KiB response. An infrequently
+released distro can fall outside that window; prefer combined Stable releases
+so ongoing discoveries do not depend on unbounded history. The archive URLs in
 the signed payload point at the same tag:
 
 ```text

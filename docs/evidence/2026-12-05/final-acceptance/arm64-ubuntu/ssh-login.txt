@@ -1,0 +1,9 @@
+LOGIN_OK
+0
+aarch64
+PRETTY_NAME="Ubuntu 24.04.3 LTS"
+VERSION_ID="24.04"
+git version 2.43.0
+OpenSSH_9.6p1 Ubuntu-3ubuntu13.20, OpenSSL 3.0.13 30 Jan 2024
+apt 2.8.4 (arm64)
+login_rc=0

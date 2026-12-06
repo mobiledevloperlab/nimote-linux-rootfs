@@ -1,0 +1,9 @@
+LOGIN_OK
+0
+aarch64
+PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+VERSION_ID="13"
+git version 2.47.3
+OpenSSH_10.0p2 Debian-7+deb13u4, OpenSSL 3.5.9 29 Sep 2026
+apt 3.0.4 (arm64)
+login_rc=0

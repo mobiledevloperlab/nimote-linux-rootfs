@@ -1,0 +1,9 @@
+LOGIN_OK
+0
+aarch64
+PRETTY_NAME="Kali GNU/Linux Rolling"
+VERSION_ID="2026.3"
+git version 2.53.0
+OpenSSH_10.6p2 Debian-1, OpenSSL 3.6.5 29 Sep 2026
+apt 3.3.6 (arm64)
+login_rc=0

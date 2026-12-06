@@ -1,0 +1,6 @@
+PTY_OK
+STDIN_TTY
+STDOUT_TTY
+40 100
+Connection to 127.0.0.1 closed.
+pty_rc=0
